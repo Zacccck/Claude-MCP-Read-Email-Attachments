@@ -1,109 +1,103 @@
 {
-  "manifest_version": "0.2",
+  "$schema": "https://raw.githubusercontent.com/anthropics/mcpb/main/schemas/mcpb-manifest-v0.3.schema.json",
+  "manifest_version": "0.3",
   "name": "m365-attachment-reader-mcp-local",
   "display_name": "M365 Outlook Attachments (Read & Send)",
-  "version": "0.2.0",
-  "description": "Read Outlook email attachments and send local files (e.g. PPTX) as Outlook attachments locally inside Claude Desktop using Microsoft Graph.",
-  "long_description": "A local single-user MCP server for Claude Desktop that authenticates to Microsoft 365 using device code flow, lists Outlook messages and attachments, and parses attachment content including OCR-scanned PDFs, Word, PowerPoint, Excel, images, archives, and Outlook MSG files. It can also compose an Outlook email with local files attached (such as a daily dashboard .pptx) and either save it as a draft for review or send it immediately.",
+  "version": "0.3.0",
+  "description": "Lets Claude read what is inside Outlook email attachments and send emails with files from your computer.",
+  "long_description": "Ask Claude things like \"What does the contract in the last email from Anna say?\" or \"Send the report on my desktop to Bob\".\n\n**Reads** PDF (also scans), Word, Excel, PowerPoint, pictures, attached emails, and archives such as ZIP, RAR and 7z. **Writes** emails with files from your computer, as a draft or sent at once when you say so.\n\nIt runs on your own computer. Your emails go from Microsoft to your computer and into your chat with Claude, and nowhere else.\n\n**First use:** install it, leave the settings empty, and tell Claude: *Connect my Outlook*. Claude leads you through the setup.",
   "author": {
     "name": "Zacccck",
     "url": "https://github.com/Zacccck"
   },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments.git"
+  },
+  "homepage": "https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments",
+  "documentation": "https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments#readme",
+  "support": "https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments/issues",
+  "icon": "icon.png",
   "server": {
     "type": "node",
     "entry_point": "server.mjs",
     "mcp_config": {
       "command": "node",
-      "args": [
-        "${__dirname}/server.mjs"
-      ],
+      "args": ["${__dirname}/server.mjs"],
       "env": {
         "M365_CLIENT_ID": "${user_config.m365_client_id}",
         "M365_TENANT_ID": "${user_config.m365_tenant_id}",
+        "M365_READ_ONLY": "${user_config.m365_read_only}",
         "M365_AUTO_OPEN_BROWSER": "${user_config.m365_auto_open_browser}",
-        "M365_SEND_MAX_BYTES": "${user_config.m365_send_max_bytes}",
-        "M365_SEND_ALLOWED_DIRS": "${user_config.m365_send_allowed_dirs}"
+        "M365_SEND_ALLOWED_DIRS": "${user_config.m365_send_allowed_dirs}",
+        "M365_SEND_MAX_BYTES": "${user_config.m365_send_max_bytes}"
       }
     }
   },
   "user_config": {
     "m365_client_id": {
-      "title": "Microsoft Entra App Client ID",
-      "description": "Application (client) ID from your Microsoft Entra app registration.",
       "type": "string",
-      "required": true
+      "title": "App ID from Microsoft",
+      "description": "Microsoft calls it \"Application (client) ID\". You have none yet? Leave this empty, save, and tell Claude: Connect my Outlook.",
+      "required": false
     },
     "m365_tenant_id": {
-      "title": "Tenant ID",
-      "description": "Optional Microsoft Entra tenant ID. Use common for most personal or multi-tenant setups.",
       "type": "string",
+      "title": "Tenant",
+      "description": "Leave it as \"common\". Only if the app ID belongs to one company, put its \"Directory (tenant) ID\" here.",
       "required": false,
       "default": "common"
     },
-    "m365_auto_open_browser": {
-      "title": "Auto-open browser",
-      "description": "If enabled, begin_auth will try to open the Microsoft login page automatically.",
+    "m365_read_only": {
       "type": "boolean",
+      "title": "Reading only",
+      "description": "Claude can read emails and attachments, but cannot write or send emails.",
+      "required": false,
+      "default": false
+    },
+    "m365_auto_open_browser": {
+      "type": "boolean",
+      "title": "Open the sign-in page by itself",
+      "description": "When you sign in, the page of Microsoft opens in your browser. Switched off, Claude gives you a link and a code.",
       "required": false,
       "default": true
     },
-    "m365_send_max_bytes": {
-      "title": "Max outbound attachment size (bytes)",
-      "description": "Optional total size budget for send_outlook_email attachments. Defaults to 3 MB; must stay under Microsoft Graph's ~4 MB request limit. Leave blank to use the default.",
+    "m365_send_allowed_dirs": {
       "type": "string",
+      "title": "Folders for files you send",
+      "description": "Claude may attach files from these folders only, for example ~/Documents/Outgoing. Put : between several folders on a Mac, ; on Windows. Empty: all folders except hidden ones.",
       "required": false
     },
-    "m365_send_allowed_dirs": {
-      "title": "Allowed attachment directories",
-      "description": "Optional OS-path-separated list of base directories that send_outlook_email may read files from. Leave blank to allow any readable path.",
+    "m365_send_max_bytes": {
       "type": "string",
+      "title": "Largest size of the files in one email, in bytes",
+      "description": "Empty: 26214400, which is 25 MB. Many mailboxes refuse larger emails.",
       "required": false
     }
   },
   "tools": [
-    {
-      "name": "health_check",
-      "description": "Check whether the local Outlook attachment MCP server is running."
-    },
-    {
-      "name": "begin_auth",
-      "description": "Start Microsoft 365 device-code login for the local MCP server."
-    },
-    {
-      "name": "auth_status",
-      "description": "Check whether Microsoft 365 login has completed."
-    },
-    {
-      "name": "list_recent_messages",
-      "description": "List recent Outlook emails and whether they have attachments."
-    },
-    {
-      "name": "list_email_attachments",
-      "description": "List attachments for a specific Outlook email."
-    },
-    {
-      "name": "read_email_attachment",
-      "description": "Download and parse an Outlook attachment, including OCR and image-based formats."
-    },
-    {
-      "name": "read_email",
-      "description": "Read the full text/body of a specific Outlook email (subject, sender, recipients, date, body)."
-    },
-    {
-      "name": "send_outlook_email",
-      "description": "Compose an Outlook email with local file attachments (e.g. a .pptx) and save it as a draft or send it immediately."
-    }
+    { "name": "health_check", "description": "Check the extension" },
+    { "name": "begin_auth", "description": "Sign in to Microsoft 365" },
+    { "name": "auth_status", "description": "Check the sign-in" },
+    { "name": "sign_out", "description": "Sign out" },
+    { "name": "list_recent_messages", "description": "List recent emails" },
+    { "name": "search_messages", "description": "Search emails" },
+    { "name": "read_email", "description": "Read an email" },
+    { "name": "list_email_attachments", "description": "List the attachments of an email" },
+    { "name": "read_email_attachment", "description": "Read an attachment" },
+    { "name": "send_outlook_email", "description": "Write or send an email with files" }
+  ],
+  "keywords": ["outlook", "microsoft 365", "email", "attachments", "pdf", "ocr", "word", "excel", "powerpoint", "zip", "send email"],
+  "license": "MIT",
+  "privacy_policies": [
+    "https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments/blob/main/PRIVACY.md",
+    "https://www.microsoft.com/en-us/privacy/privacystatement"
   ],
   "compatibility": {
     "claude_desktop": ">=0.10.0",
-    "platforms": [
-      "darwin",
-      "win32",
-      "linux"
-    ],
+    "platforms": ["darwin", "win32", "linux"],
     "runtimes": {
-      "node": ">=20.0.0"
+      "node": ">=22.0.0"
     }
-  },
-  "license": "MIT"
+  }
 }

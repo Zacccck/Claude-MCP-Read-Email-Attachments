@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#17635f"/>
+      <stop offset="1" stop-color="#0d4644"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#ground)"/>
+  <!-- the envelope -->
+  <rect x="76" y="150" width="318" height="226" rx="26" fill="#fdf8ee"/>
+  <path d="M92 176 L235 286 L378 176" fill="none" stroke="#17635f" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- the paper clip in front of it -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path id="clip" d="M356 232 V356 a38 38 0 0 0 76 0 V214 a58 58 0 0 0 -116 0 V350" stroke="#0d4644" stroke-width="44"/>
+    <path d="M356 232 V356 a38 38 0 0 0 76 0 V214 a58 58 0 0 0 -116 0 V350" stroke="#ffb347" stroke-width="24"/>
+  </g>
+</svg>

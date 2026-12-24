@@ -1,0 +1,4 @@
+The file eng.traineddata comes from the Tesseract project, tessdata_best
+(https://github.com/tesseract-ocr/tessdata_best). It is licensed under the Apache
+License 2.0. The full text of that license stands under "tesseract.js-core" below.
+The package around it (https://github.com/naptha/tessdata) is licensed under the MIT License.

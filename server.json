@@ -1,59 +1,22 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
-  "name": "io.github.zacccck/m365-attachment-reader-mcp-local",
-  "description": "Local stdio MCP server for Claude Desktop that reads Outlook emails and message bodies, parses attachments (PDF/OCR/Word/PowerPoint/Excel/images/archives/MSG), and sends local files as Outlook attachments — via Microsoft Graph.",
-  "status": "active",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Zacccck/m365-attachment-reader-mcp-local",
+  "title": "Outlook Attachments",
+  "description": "Reads what is inside Outlook email attachments and sends emails with files from your computer.",
+  "version": "0.3.0",
+  "websiteUrl": "https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments#readme",
   "repository": {
     "url": "https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments",
     "source": "github"
   },
-  "version": "0.2.0",
   "packages": [
     {
-      "registry_type": "npm",
-      "registry_base_url": "https://registry.npmjs.org",
-      "identifier": "m365-attachment-reader-mcp-local",
-      "version": "0.2.0",
+      "registryType": "mcpb",
+      "identifier": "https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments/releases/download/v0.3.0/outlook-attachments.mcpb",
+      "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
       "transport": {
         "type": "stdio"
-      },
-      "environment_variables": [
-        {
-          "name": "M365_CLIENT_ID",
-          "description": "Microsoft Entra application (client) ID used for device-code login.",
-          "is_required": true,
-          "format": "string",
-          "is_secret": false
-        },
-        {
-          "name": "M365_TENANT_ID",
-          "description": "Microsoft Entra tenant ID. Use common for multi-tenant or personal Microsoft accounts.",
-          "is_required": false,
-          "format": "string",
-          "is_secret": false
-        },
-        {
-          "name": "M365_AUTO_OPEN_BROWSER",
-          "description": "Whether begin_auth should attempt to open the Microsoft login page automatically.",
-          "is_required": false,
-          "format": "boolean",
-          "is_secret": false
-        },
-        {
-          "name": "M365_SEND_MAX_BYTES",
-          "description": "Optional total attachment-size budget (bytes) for send_outlook_email. Default 3145728 (3 MB); must stay under Graph's ~4 MB request limit.",
-          "is_required": false,
-          "format": "string",
-          "is_secret": false
-        },
-        {
-          "name": "M365_SEND_ALLOWED_DIRS",
-          "description": "Optional OS-path-separated allowlist of directories send_outlook_email may read attachment files from. Empty (default) allows any readable path.",
-          "is_required": false,
-          "format": "string",
-          "is_secret": false
-        }
-      ]
+      }
     }
   ]
 }

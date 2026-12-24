@@ -1,9 +1,9 @@
 node_modules/
+build/
 .env
 *.log
 *.mcpb
 
+# The sign-in of the person who tries the program out. Never commit it.
 .m365-attachment-reader-mcp-local/
-
-# persistent MSAL token cache (contains refresh token — never commit)
 msal-cache.json
