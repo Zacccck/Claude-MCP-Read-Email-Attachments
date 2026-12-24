@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, renameSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 // A small diary for finding faults. People paste it into public bug reports, so nothing
@@ -26,7 +26,7 @@ export function createLog({ folder, now = () => new Date() }) {
     // an old log that cannot be removed is no reason to stop
   }
 
-  return function log(event, fields = {}) {
+  function log(event, fields = {}) {
     const parts = [];
     for (const [name, value] of Object.entries(fields)) {
       const rule = FIELDS[name];
@@ -39,7 +39,17 @@ export function createLog({ folder, now = () => new Date() }) {
     } catch {
       // a full disk must not stop the program
     }
+  }
+
+  /** The last steps that went wrong. health_check shows them, so that nobody has to look for the file. */
+  log.problems = (count = 5) => {
+    try {
+      return readFileSync(file, 'utf8').split('\n').filter((line) => / code=(?!ok\b)/.test(line)).slice(-count);
+    } catch {
+      return [];
+    }
   };
+  return log;
 }
 
 /** A short code for an error, without its message. */

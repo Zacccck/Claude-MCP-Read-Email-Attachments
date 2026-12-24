@@ -56,7 +56,7 @@ export function createStore(folder) {
       },
     },
 
-    /** @returns {{ appId?: string, method?: 'browser' | 'code', account?: string }} */
+    /** @returns {{ appId?: string, tenant?: string, method?: 'browser' | 'code', account?: string }} */
     note: () => JSON.parse(read(noteFile) || '{}'),
     addToNote(changes) {
       const before = JSON.parse(read(noteFile) || '{}');

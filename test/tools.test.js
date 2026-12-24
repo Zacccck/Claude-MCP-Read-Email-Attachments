@@ -60,7 +60,23 @@ test('sign-in with a code shows the link and the code', async (t) => {
   const { run } = await connectClaude(t, { session: { begin: async (how) => void asked.push(how), status: async () => waiting } });
   const { text } = await run('begin_auth', { method: 'device_code' });
   assert.match(text, /Open URL: https:\/\/microsoft\.com\/devicelogin\nEnter code: ABCD-1234\n/);
-  assert.deepEqual(asked, [{ method: 'code', appId: undefined }]);
+  assert.deepEqual(asked, [{ method: 'code', appId: undefined, tenantId: undefined }]);
+});
+
+test('waits for a page that was opened, but shows a link at once', async (t) => {
+  for (const opened of [true, false]) {
+    let state = 'waiting';
+    const link = 'https://login.microsoftonline.com/x';
+    const { run } = await connectClaude(t, {
+      session: {
+        status: async () => (state === 'waiting' ? { state, method: 'browser', link, opened } : { state, account: 'alice@example.com' }),
+        wait: async () => void (state = 'signed_in'),
+      },
+    });
+    const { text } = await run('begin_auth');
+    if (opened) assert.match(text, /Signed in: yes/);
+    else assert.ok(text.includes(`Signed in: not yet\nThe person has to open this link on this computer, sign in and agree to the permissions.\nOpen URL: ${link}\n`), text);
+  }
 });
 
 test('health check: what works, what is wrong, and whether there is something newer', async (t) => {
@@ -71,6 +87,13 @@ test('health check: what works, what is wrong, and whether there is something ne
   assert.match(text, /Problem in the settings: The app ID/);
   assert.match(text, /\/Users\/anna\/Outgoing/);
   assert.equal(ms.requests.length, 0); // nobody is asked without being told to
+  assert.doesNotMatch(text, /went wrong/);
+
+  // The last problems are part of the answer, so that nobody has to look for the log.
+  await run('send_outlook_email', { to: 'bob@example.com', attachments: ['/there/is/no/Salary list.pdf'] });
+  const after = (await run('health_check')).text;
+  assert.match(after, /last steps that went wrong[^]*\n- \S+Z tool tool=send_outlook_email code=no_file ms=\d+/);
+  assert.doesNotMatch(after, /Salary|bob@/);
 
   const github = (tag) => ms.state.replies.push({ match: (request, url) => url.host === 'api.github.com', reply: () => Response.json({ tag_name: tag }) });
   github('v1.3.0');

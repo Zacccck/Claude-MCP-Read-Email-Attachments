@@ -69,7 +69,7 @@ export function createServer({ config, session, log, read, originals, version, f
     });
   }
 
-  addAuthTools(tool, { config, session, version, fetchImpl });
+  addAuthTools(tool, { config, session, log, version, fetchImpl });
   addReadTools(tool, { read, originals });
   if (!config.readOnly) addSendTool(tool, { config });
   return server;

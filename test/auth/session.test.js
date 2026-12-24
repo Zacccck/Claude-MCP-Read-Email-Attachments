@@ -65,13 +65,23 @@ test('signs in with a code', async (t) => {
 test('uses codes where no browser can come back, and when the settings say so', async (t) => {
   const ms = createFakeMicrosoft();
   ms.state.codeEnteredBy = 'pending';
-  for (const options of [{ browserHere: false }, { config: { openBrowser: false } }, { config: { signInMethod: 'code' } }]) {
+  for (const options of [{ browserHere: false }, { config: { signInMethod: 'code' } }]) {
     const { session, opened } = setUp(t, { ms, ...options });
     await session.begin();
     assert.equal((await session.status()).method, 'code');
     assert.equal(opened.length, options.config?.signInMethod ? 1 : 0);
     await session.signOut();
   }
+});
+
+test('shows a link when the page should not open by itself', async (t) => {
+  const { session, opened } = setUp(t, { config: { openBrowser: false } });
+  await session.begin();
+  const waiting = await session.status();
+  assert.deepEqual([waiting.state, waiting.method, waiting.opened, opened.length], ['waiting', 'browser', false, 0]);
+  await signInWithBrowser(waiting.link);
+  await session.wait(10_000);
+  assert.equal((await session.status()).state, 'signed_in');
 });
 
 test('explains what went wrong, without the words of Microsoft', async (t) => {
@@ -120,6 +130,34 @@ test('takes the app ID from the chat when the settings have none', async (t) => 
   await session.wait(10_000);
   assert.equal((await session.status()).state, 'signed_in');
   assert.equal(store.note().appId, CLIENT_ID);
+});
+
+test('takes the tenant of a company from the chat, together with the app ID', async (t) => {
+  const TENANT = 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const { session, store, folder, ms } = setUp(t, { config: { clientId: '', clientIdIsFixed: false } });
+  await assert.rejects(session.begin({ appId: CLIENT_ID, tenantId: 'our company' }), { code: 'bad_tenant' });
+  assert.deepEqual(store.note(), {}); // both or none
+  await session.begin({ appId: CLIENT_ID, tenantId: ` ${TENANT.toUpperCase()} ` });
+  const { link } = await session.status();
+  assert.ok(link.startsWith(`https://login.microsoftonline.com/${TENANT}/`), link);
+  await signInWithBrowser(link);
+  await session.wait(10_000);
+  assert.equal((await session.status()).state, 'signed_in');
+
+  const later = setUp(t, { folder, ms, config: { clientId: '', clientIdIsFixed: false } });
+  assert.equal((await later.session.status()).state, 'signed_in');
+  await later.session.signOut();
+  assert.equal(later.store.note().tenant, TENANT); // it belongs to the app, not to the person
+
+  // The tenant goes with the old app, and the settings come first.
+  await later.session.begin({ appId: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee', method: 'browser' });
+  assert.equal(later.store.note().tenant, undefined);
+  assert.match((await later.session.status()).link, /microsoftonline\.com\/common\//);
+  const fixed = setUp(t, { config: { tenant: TENANT } });
+  await assert.rejects(fixed.session.begin({ tenantId: 'example.com' }), { code: 'fixed_id' });
+  fixed.store.addToNote({ tenant: 'example.com' });
+  await fixed.session.begin();
+  assert.match((await fixed.session.status()).link, new RegExp(TENANT));
 });
 
 test('an app ID from the settings cannot be replaced from a chat', async (t) => {

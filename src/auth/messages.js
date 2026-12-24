@@ -8,24 +8,29 @@ export const COMPANY_LINK = `${DOCS}/company-accounts.md`;
 export const TROUBLE_LINK = `${DOCS}/troubleshooting.md`;
 
 /** Microsoft's own short link to the page "App registrations". */
-const REGISTRATIONS = 'https://go.microsoft.com/fwlink/?linkid=2083908';
+export const REGISTRATIONS = 'https://go.microsoft.com/fwlink/?linkid=2083908';
 
 /** Shown while there is no app ID. Claude can lead a person through this in a chat. */
 export const SETUP_STEPS = [
-  'This extension is not set up yet. Microsoft lets a program into a mailbox only when it has an app ID, and every person or company makes their own. That takes about five minutes and has to be done once. Lead the person through these steps, one at a time, and wait after each one:',
-  `1. Open ${REGISTRATIONS} (the page "App registrations" of Microsoft), sign in and press "New registration". With a company account this may need the IT department: ${COMPANY_LINK}`,
+  'This extension is not set up yet. Microsoft lets a program into a mailbox only when it has an app ID, and every person or company makes their own, once.',
+  'Ask first which account the person has, and tell them what to expect, so that they can decide:',
+  `- Work or school: usually the IT department has to approve this. ${COMPANY_LINK} has a text to send to them. They answer with an app ID and a tenant ID; call begin_auth with both, and the steps below are not needed. If the person manages Microsoft 365 for their own company, they can approve it themselves: go through the steps with that account.`,
+  '- Personal (outlook.com, hotmail.com, live.com): before step 1, Microsoft wants a free Azure account, made with the same email address: https://azure.microsoft.com/free, button "Try Azure for free". It asks for a phone number and a credit or debit card to check who the person is. Without it, step 1 ends with an error, for example AADSTS16000 or AADSTS50020.',
+  '- If that is too much, and they only want to find emails and read ordinary attachments: the Microsoft 365 connector of Claude needs no app ID.',
+  'Then lead them through these steps, one at a time, and wait after each one. They take about five minutes:',
+  `1. Open ${REGISTRATIONS} (the page "App registrations" of Microsoft), sign in and press "New registration".`,
   '2. Name: anything, for example "Outlook attachments for Claude". Supported account types: "Any Entra ID Tenant + Personal Microsoft accounts". If the form has a field "Redirect URI", choose "Public client/native (mobile & desktop)" there and type http://localhost. Press "Register".',
   '3. Only if the form had no such field: open "Authentication", press "Add Redirect URI", choose "Mobile and desktop applications", type http://localhost and press "Configure".',
-  '4. Open "Overview" and copy the "Application (client) ID", 36 characters. It is not a password, so the person can paste it into this chat.',
+  '4. Open "Overview" and copy the "Application (client) ID", 36 characters, not the "Object ID" next to it. It is not a password, so the person can paste it into this chat.',
   'Then call begin_auth with that ID as appId. It is kept for the next time.',
-  `The same guide with more help, also for personal accounts that see an error on the first page: ${GUIDE_LINK}`,
+  `The same guide with more help: ${GUIDE_LINK}`,
 ].join('\n');
 
 const FIX_REDIRECT =
-  'the app registration lacks the address of this computer. In https://entra.microsoft.com open the app, then "Authentication", add a redirect URI of the kind "Mobile and desktop applications" with the value http://localhost. Or call begin_auth with method "code", which does not need it.';
+  `the address of this computer is missing in the app. Open ${REGISTRATIONS} and the app, then "Authentication", press "Add Redirect URI", choose "Mobile and desktop applications", type http://localhost and press "Configure". An app that was made for a version before 0.3.0 can stay as it is: call begin_auth with method "code".`;
 const FIX_ADMIN = `the company allows this only after its IT administrator has approved the app. What to send them: ${COMPANY_LINK}`;
 const FIX_TENANT =
-  'the app registration does not accept this kind of account. If the app belongs to one company, put its "Directory (tenant) ID" into the setting "Tenant". Otherwise set its supported account types to "Any Entra ID Tenant + Personal Microsoft accounts".';
+  'the app does not accept this kind of account. If it belongs to one company, call begin_auth again with its "Directory (tenant) ID" as tenantId. Otherwise the easiest way is a new app ID with the account types "Any Entra ID Tenant + Personal Microsoft accounts".';
 const FIX_RULES = 'a security rule of the company blocks this sign-in. Try begin_auth with method "browser"; if that is blocked as well, only the IT department can help.';
 
 // Numbers from https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes
@@ -33,12 +38,12 @@ const BY_NUMBER = {
   50011: FIX_REDIRECT,
   500113: FIX_REDIRECT,
   900971: FIX_REDIRECT,
-  7000218: 'the app registration does not allow sign-in from a computer program. In https://entra.microsoft.com open the app, then "Authentication", and switch "Allow public client flows" on.',
-  700016: 'Microsoft does not know this app ID for this account. Check that it is the "Application (client) ID", complete and from the right app. If the app belongs to one company, its "Directory (tenant) ID" has to stand in the setting "Tenant".',
+  7000218: `the app does not allow signing in with a code. Call begin_auth with method "browser", which does not need it. Only where no browser can open: in ${REGISTRATIONS} open the app, then "Authentication" and "Settings", set "Allow public client flows" to "Yes" and save.`,
+  700016: 'Microsoft does not know this app ID for this account. Check that it is the "Application (client) ID", complete, and not the "Object ID" next to it. If the app belongs to one company, call begin_auth again with its "Directory (tenant) ID" as tenantId.',
   50194: FIX_TENANT,
   50020: FIX_TENANT,
   9002332: FIX_TENANT,
-  90002: 'the "Tenant" in the settings does not exist. Most people use the word common there.',
+  90002: 'there is no such tenant, which is Microsoft\'s word for the area of one company. Check the "Directory (tenant) ID"; maybe the two IDs were mixed up. Without a company, the word is common.',
   65001: 'nobody has agreed to the permissions yet. Call begin_auth again and accept the page that asks for them.',
   65004: 'the permissions were declined. Call begin_auth again and accept them to use the mailbox here.',
   90094: FIX_ADMIN,

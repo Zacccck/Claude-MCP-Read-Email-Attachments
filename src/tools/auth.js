@@ -1,14 +1,15 @@
 import * as z from 'zod/v4';
 import { REPO_URL } from '../config.js';
-import { COMPANY_LINK, SETUP_STEPS, TROUBLE_LINK } from '../auth/messages.js';
+import { COMPANY_LINK, REGISTRATIONS, SETUP_STEPS, TROUBLE_LINK } from '../auth/messages.js';
 import { formatSize, lines, oneLine } from '../text.js';
 import { describeUpdate } from '../update.js';
 
 // Setting up, signing in and out, and finding faults.
 
 const PAGE_ERRORS =
-  'If the page shows an error, ask the person for the number that starts with AADSTS. 50011 or 500113: the redirect URI http://localhost is missing in the app registration; begin_auth with method "code" works without it. ' +
-  `"Need admin approval" or 90094: the IT department has to approve the app (${COMPANY_LINK}). Others: ${TROUBLE_LINK}`;
+  'If the page shows an error, ask the person for the number that starts with AADSTS. ' +
+  `50011 or 500113: the redirect URI http://localhost is missing in the app; help the person to add it in ${REGISTRATIONS} under "Authentication". ` +
+  `"Need admin approval", "Approval required" or 90094: the IT department has to approve the app (${COMPANY_LINK}). Others: ${TROUBLE_LINK}`;
 
 /** The sign-in in words, for the person and for Claude. */
 export function describeSignIn(status) {
@@ -31,7 +32,7 @@ export function describeSignIn(status) {
             status.opened
               ? 'The sign-in page of Microsoft was opened in the browser of this computer. The person signs in there and agrees to the permissions.'
               : 'The person has to open this link on this computer, sign in and agree to the permissions.',
-            `If no page is open: ${status.link}`,
+            `${status.opened ? 'If no page is open' : 'Open URL'}: ${status.link}`,
             'When the person has finished, call auth_status.',
             PAGE_ERRORS
           );
@@ -42,13 +43,13 @@ export function describeSignIn(status) {
   }
 }
 
-export function addAuthTools(tool, { config, session, version, fetchImpl }) {
+export function addAuthTools(tool, { config, session, log, version, fetchImpl }) {
   tool(
     'health_check',
     {
       title: 'Check the extension',
       description:
-        'Tells whether this extension works on this computer: its version, whether somebody is signed in to Microsoft 365, what the settings allow, and whether a setting is wrong. ' +
+        'Tells whether this extension works on this computer: its version, whether somebody is signed in to Microsoft 365, what the settings allow, whether a setting is wrong, and which steps went wrong lately. ' +
         'Use it when something does not work or when the person asks about the extension itself. To see only the sign-in, use auth_status. It reads no emails.',
       annotations: { title: 'Check the extension', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       inputSchema: z.object({
@@ -56,6 +57,7 @@ export function addAuthTools(tool, { config, session, version, fetchImpl }) {
       }),
     },
     async ({ checkForUpdate }) => {
+      const failed = log.problems();
       const [status, update] = await Promise.all([session.status(), checkForUpdate ? describeUpdate(version, fetchImpl) : '']);
       return lines(
         `Outlook attachments extension, version ${version}. It runs on this computer.`,
@@ -63,6 +65,7 @@ export function addAuthTools(tool, { config, session, version, fetchImpl }) {
         config.readOnly ? 'Allowed: reading only.' : `Allowed: reading, saving drafts and sending, with files of up to ${formatSize(config.maxSendBytes)} together.`,
         config.sendFolders.length ? `Files can be attached from: ${config.sendFolders.join(', ')}` : '',
         ...config.problems.map((problem) => `Problem in the settings: ${problem}`),
+        ...(failed.length ? ['The last steps that went wrong, for a problem report (nothing private in them):', ...failed.map((line) => `- ${line}`)] : []),
         update,
         `Help: ${REPO_URL}#readme`
       );
@@ -74,7 +77,7 @@ export function addAuthTools(tool, { config, session, version, fetchImpl }) {
     {
       title: 'Sign in to Microsoft 365',
       description:
-        'Starts the Microsoft sign-in that every other tool here needs. It opens the sign-in page of Microsoft in the browser and waits up to 45 seconds for the person, or it returns a short code to enter on any device. ' +
+        'Starts the Microsoft sign-in that every other tool here needs. It opens the sign-in page of Microsoft in the browser and waits up to 45 seconds for the person, or it returns a link, or a link with a short code to enter on any device. ' +
         'The password is typed only on the page of Microsoft. The sign-in is kept on this computer, so it is normally needed once. If somebody is signed in already, it says so and changes nothing; to change the account, call sign_out first. ' +
         'If the extension has no app ID yet, it returns the steps to get one: go through them with the person, then call this again with appId.',
       annotations: { title: 'Sign in to Microsoft 365', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -88,13 +91,19 @@ export function addAuthTools(tool, { config, session, version, fetchImpl }) {
           .max(100)
           .optional()
           .describe('Application (client) ID from Microsoft Entra, 36 characters. Only for the first setup, when the person gives it in the chat'),
+        tenantId: z
+          .string()
+          .max(260)
+          .optional()
+          .describe('Directory (tenant) ID of a company. Only together with an app ID that belongs to one company, for example when an IT department has sent both'),
       }),
     },
-    async ({ method, appId }) => {
+    async ({ method, appId, tenantId }) => {
       if (!appId && !session.hasAppId()) return describeSignIn({ state: 'not_set_up' });
-      await session.begin({ method: method === 'device_code' ? 'code' : method, appId });
-      // A page comes back by itself. A code has to be shown to the person first.
-      if ((await session.status()).method === 'browser') await session.wait(45_000);
+      await session.begin({ method: method === 'device_code' ? 'code' : method, appId, tenantId });
+      // A page that was opened comes back by itself. A link or a code has to be shown to the person first.
+      const { method: way, opened } = await session.status();
+      if (way === 'browser' && opened) await session.wait(45_000);
       return describeSignIn(await session.status());
     }
   );
@@ -127,7 +136,7 @@ export function addAuthTools(tool, { config, session, version, fetchImpl }) {
       await session.signOut();
       return lines(
         'Signed out. The saved sign-in was removed from this computer.',
-        'To take the permission back at Microsoft as well: work or school accounts at https://myapps.microsoft.com, personal accounts at https://account.live.com/consent/Manage'
+        `To take the permission back at Microsoft as well: delete the app at ${REGISTRATIONS}, or ask the IT department if they made it. Personal accounts can also remove it at https://account.live.com/consent/Manage`
       );
     }
   );

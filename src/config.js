@@ -21,6 +21,12 @@ const TENANT_DOMAIN = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z
 
 export const isClientId = (value) => GUID.test(String(value ?? '').trim());
 
+/** The tenant in the form Microsoft wants it, or '' if it cannot be one. */
+export function cleanTenant(value) {
+  const text = String(value ?? '').trim().toLowerCase();
+  return TENANT_WORDS.has(text) || GUID.test(text) || TENANT_DOMAIN.test(text) ? text : '';
+}
+
 /** Claude Desktop passes a setting that was left empty as the text "${user_config.…}". */
 export function setting(value) {
   const text = String(value ?? '').trim().replace(/^"(.*)"$/, '$1').trim();
@@ -81,10 +87,10 @@ export function loadConfig({ env = process.env, programFolder }) {
     problems.push('The app ID in the settings is not complete. It has 36 characters and looks like 1a2b3c4d-1234-1234-1234-1a2b3c4d5e6f.');
   }
 
-  const givenTenant = get('M365_TENANT_ID') || 'common';
-  let tenant = 'common';
-  if (TENANT_WORDS.has(givenTenant.toLowerCase()) || GUID.test(givenTenant) || TENANT_DOMAIN.test(givenTenant)) tenant = givenTenant.toLowerCase();
-  else problems.push('The tenant in the settings is not valid, so "common" is used. Most people leave this setting as it is.');
+  const tenant = cleanTenant(get('M365_TENANT_ID') || 'common') || 'common';
+  if (tenant === 'common' && !['', 'common'].includes(get('M365_TENANT_ID').toLowerCase())) {
+    problems.push('The tenant in the settings is not valid, so "common" is used. Most people leave this setting as it is.');
+  }
 
   const maxTotal = Number(get('M365_SEND_MAX_BYTES'));
   const method = get('M365_SIGN_IN').toLowerCase();

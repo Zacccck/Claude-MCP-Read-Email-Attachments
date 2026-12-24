@@ -50,7 +50,7 @@ test('starts without any setting and explains the setup', async (t) => {
 
 test('the whole way: sign in with a code, find, read, send', async (t) => {
   const { run, folder } = await start(t);
-  assert.match((await run('begin_auth')).text, /Open URL: https:\/\/microsoft\.com\/devicelogin\nEnter code: TEST-CODE/);
+  assert.match((await run('begin_auth', { method: 'code' })).text, /Open URL: https:\/\/microsoft\.com\/devicelogin\nEnter code: TEST-CODE/);
   assert.match((await run('auth_status')).text, /Signed in: yes\nMicrosoft 365 account: alice@example\.com/);
 
   const list = await run('search_messages', { words: 'prices' });
@@ -90,7 +90,7 @@ test('the whole way: sign in with a code, find, read, send', async (t) => {
 
 test('the sign-in is kept for the next start', async (t) => {
   const { run, client, folder } = await start(t);
-  await run('begin_auth');
+  await run('begin_auth', { method: 'code' });
   assert.match((await run('auth_status')).text, /Signed in: yes/);
   await client.close();
   const again = await start(t, { folder });
@@ -100,12 +100,10 @@ test('the sign-in is kept for the next start', async (t) => {
 
 test('the whole way: sign in with the browser', async (t) => {
   const { run } = await start(t);
-  const waiting = run('begin_auth', { method: 'browser' });
-  // The link is in the answer only after the wait, so a second call fetches it meanwhile.
-  await new Promise((resolve) => setTimeout(resolve, 1500));
-  const link = /(https:\/\/login\.microsoftonline\.com\S+)/.exec((await run('health_check')).text)[1];
+  // Pages do not open by themselves here, so the link comes at once.
+  const link = /Open URL: (https:\/\/login\.microsoftonline\.com\S+)/.exec((await run('begin_auth', { method: 'browser' })).text)[1];
   assert.match(await (await signInWithBrowser(link)).text(), /You are signed in/);
-  assert.match((await waiting).text, /Signed in: yes/);
+  assert.match((await run('auth_status')).text, /Signed in: yes/);
   assert.match((await run('list_recent_messages')).text, /Offer for next quarter/);
 });
 
