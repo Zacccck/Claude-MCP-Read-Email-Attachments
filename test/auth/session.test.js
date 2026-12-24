@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { createSession } from '../../src/auth/session.js';
 import { createNetwork } from '../../src/auth/network.js';
 import { createStore } from '../../src/auth/store.js';
-import { CLIENT_ID, createFakeMicrosoft, homeAccountId, signInWithBrowser } from '../support/fake-microsoft.js';
+import { CLIENT_ID, TENANT, createFakeMicrosoft, homeAccountId, signInWithBrowser } from '../support/fake-microsoft.js';
 import { temporaryFolder } from '../support/folders.js';
 
 const CONFIG = { clientId: CLIENT_ID, clientIdIsFixed: true, tenant: 'common', readOnly: false, openBrowser: true, signInMethod: 'auto' };
@@ -133,13 +133,13 @@ test('takes the app ID from the chat when the settings have none', async (t) => 
 });
 
 test('takes the tenant of a company from the chat, together with the app ID', async (t) => {
-  const TENANT = 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const company = 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   const { session, store, folder, ms } = setUp(t, { config: { clientId: '', clientIdIsFixed: false } });
   await assert.rejects(session.begin({ appId: CLIENT_ID, tenantId: 'our company' }), { code: 'bad_tenant' });
   assert.deepEqual(store.note(), {}); // both or none
-  await session.begin({ appId: CLIENT_ID, tenantId: ` ${TENANT.toUpperCase()} ` });
+  await session.begin({ appId: CLIENT_ID, tenantId: ` ${company.toUpperCase()} ` });
   const { link } = await session.status();
-  assert.ok(link.startsWith(`https://login.microsoftonline.com/${TENANT}/`), link);
+  assert.ok(link.startsWith(`https://login.microsoftonline.com/${company}/`), link);
   await signInWithBrowser(link);
   await session.wait(10_000);
   assert.equal((await session.status()).state, 'signed_in');
@@ -147,17 +147,17 @@ test('takes the tenant of a company from the chat, together with the app ID', as
   const later = setUp(t, { folder, ms, config: { clientId: '', clientIdIsFixed: false } });
   assert.equal((await later.session.status()).state, 'signed_in');
   await later.session.signOut();
-  assert.equal(later.store.note().tenant, TENANT); // it belongs to the app, not to the person
+  assert.equal(later.store.note().tenant, company); // it belongs to the app, not to the person
 
   // The tenant goes with the old app, and the settings come first.
   await later.session.begin({ appId: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee', method: 'browser' });
   assert.equal(later.store.note().tenant, undefined);
   assert.match((await later.session.status()).link, /microsoftonline\.com\/common\//);
-  const fixed = setUp(t, { config: { tenant: TENANT } });
+  const fixed = setUp(t, { config: { tenant: company } });
   await assert.rejects(fixed.session.begin({ tenantId: 'example.com' }), { code: 'fixed_id' });
   fixed.store.addToNote({ tenant: 'example.com' });
   await fixed.session.begin();
-  assert.match((await fixed.session.status()).link, new RegExp(TENANT));
+  assert.match((await fixed.session.status()).link, new RegExp(company));
 });
 
 test('a corrected ID starts anew at once', async (t) => {
@@ -309,6 +309,41 @@ test('never switches to another account by itself', async (t) => {
   assert.equal((await app.getTokenCache().getAllAccounts()).length, 2);
 
   await assert.rejects(session.getToken({ renew: true }), { code: 'signed_out' });
+});
+
+test('an update from an older version keeps the sign-in, and the right one of several accounts', async (t) => {
+  // Older versions kept everybody who had ever signed in, in the order of their sign-ins, and no
+  // note about who was the last one. Here that is first a personal account, then one at work.
+  const folder = temporaryFolder(t);
+  const ms = createFakeMicrosoft();
+  ms.state.accessLifetime = 60; // as good as over, like on the next morning
+  const file = join(folder, 'msal-cache.json');
+  const cachePlugin = {
+    beforeCacheAccess: async ({ tokenCache }) => void (existsSync(file) && tokenCache.deserialize(readFileSync(file, 'utf8'))),
+    afterCacheAccess: async ({ tokenCache, cacheHasChanged }) => void (cacheHasChanged && writeFileSync(file, tokenCache.serialize())),
+  };
+  const library = await import('@azure/msal-node');
+  const old = new library.PublicClientApplication({ auth: { clientId: CLIENT_ID, authority: 'https://login.microsoftonline.com/common' }, cache: { cachePlugin }, system: { networkClient: createNetwork({ AuthError: library.AuthError, fetchImpl: ms.fetch }) } });
+  for (const user of ['carla', 'alice']) {
+    ms.state.codeEnteredBy = user;
+    await old.acquireTokenByDeviceCode({ scopes: ['User.Read', 'Mail.ReadWrite', 'Mail.Send'], deviceCodeCallback() {} });
+  }
+  assert.deepEqual((await old.getTokenCache().getAllAccounts()).map(({ username }) => username), ['carla@example.com', 'alice@example.com']);
+  const before = readFileSync(file, 'utf8');
+
+  // The settings name the company, so the account at work comes first.
+  const work = setUp(t, { folder, ms, config: { tenant: TENANT } });
+  assert.deepEqual(await work.session.status(), { state: 'signed_in', account: 'alice@example.com', method: 'code' });
+  assert.equal(work.opened.length, 0);
+  const { session: later } = setUp(t, { folder, ms });
+  assert.equal((await later.status()).account, 'alice@example.com');
+
+  // The settings name nobody: the first account whose sign-in still works.
+  const other = temporaryFolder(t);
+  writeFileSync(join(other, 'msal-cache.json'), before);
+  ms.revoke('carla');
+  const nobody = setUp(t, { folder: other, ms });
+  assert.equal((await nobody.session.status()).account, 'alice@example.com');
 });
 
 test('a new sign-in replaces the old account', async (t) => {

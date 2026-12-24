@@ -19,11 +19,15 @@ const loginError = (error, number) => json({ error, error_description: `AADSTS${
 
 export const CLIENT_ID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 export const TENANT = '11111111-2222-4333-8444-555555555555';
+/** The one that all personal accounts belong to */
+const PERSONAL = '9188040d-6c67-4c5b-b112-36a304b66dad';
 export const PEOPLE = {
   alice: { oid: '00000000-aaaa-4aaa-8aaa-000000000001', name: 'Alice Example', address: 'alice@example.com' },
   bob: { oid: '00000000-bbbb-4bbb-8bbb-000000000002', name: 'Bob Example', address: 'bob@example.com' },
+  carla: { oid: '00000000-cccc-4ccc-8ccc-000000000003', name: 'Carla Example', address: 'carla@example.com', tenant: PERSONAL },
 };
-export const homeAccountId = (user) => `${PEOPLE[user].oid}.${TENANT}`;
+const tenantOf = (user) => PEOPLE[user].tenant ?? TENANT;
+export const homeAccountId = (user) => `${PEOPLE[user].oid}.${tenantOf(user)}`;
 
 /**
  * What the browser of a person does with the sign-in page. The code carries everything the
@@ -39,7 +43,7 @@ export async function signInWithBrowser(link, { user = 'alice', deny } = {}) {
     form.set('error_description', deny.description ?? '');
   } else {
     form.set('code', encode({ user, challenge: query.get('code_challenge'), scope: query.get('scope'), back }));
-    form.set('client_info', encode({ uid: PEOPLE[user].oid, utid: TENANT }));
+    form.set('client_info', encode({ uid: PEOPLE[user].oid, utid: tenantOf(user) }));
   }
   return query.get('response_mode') === 'form_post' ? fetch(back, { method: 'POST', body: form }) : fetch(`${back}?${form}`);
 }
@@ -49,7 +53,7 @@ export function createFakeMicrosoft({ now = Date.now } = {}) {
   const refreshTokens = new Map();
   const deviceCodes = new Map();
   const uploads = new Map();
-  const boxes = { alice: new Map(), bob: new Map() };
+  const boxes = { alice: new Map(), bob: new Map(), carla: new Map() };
   const folders = [
     { id: 'inbox', displayName: 'Inbox' },
     { id: 'sentitems', displayName: 'Sent Items' },
@@ -128,12 +132,13 @@ export function createFakeMicrosoft({ now = Date.now } = {}) {
 
   function issue(user, scope) {
     const { oid, name, address } = PEOPLE[user];
+    const tenant = tenantOf(user);
     const seconds = Math.floor(now() / 1000);
     const accessToken = `eyJ.FAKEACCESS.${user}.${random()}`;
     const refreshToken = `0.FAKEREFRESH.${user}.${random()}`;
     accessTokens.set(accessToken, { user, scope, expiresAt: now() + state.accessLifetime * 1000 });
     refreshTokens.set(refreshToken, { user, scope });
-    const claims = { iss: `${LOGIN}/${TENANT}/v2.0`, aud: CLIENT_ID, iat: seconds, nbf: seconds, exp: seconds + 3600, tid: TENANT, oid, sub: `sub-${oid}`, name, preferred_username: address };
+    const claims = { iss: `${LOGIN}/${tenant}/v2.0`, aud: CLIENT_ID, iat: seconds, nbf: seconds, exp: seconds + 3600, tid: tenant, oid, sub: `sub-${oid}`, name, preferred_username: address };
     return json({
       token_type: 'Bearer',
       scope,
@@ -142,7 +147,7 @@ export function createFakeMicrosoft({ now = Date.now } = {}) {
       access_token: accessToken,
       refresh_token: refreshToken,
       id_token: `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode(claims)}.${random(32)}`,
-      client_info: encode({ uid: oid, utid: TENANT }),
+      client_info: encode({ uid: oid, utid: tenant }),
     });
   }
 
@@ -402,6 +407,11 @@ export function createFakeMicrosoft({ now = Date.now } = {}) {
     revokeEverything() {
       accessTokens.clear();
       refreshTokens.clear();
+    },
+    revoke(user) {
+      for (const tokens of [accessTokens, refreshTokens]) {
+        for (const [token, saved] of tokens) if (saved.user === user) tokens.delete(token);
+      }
     },
   };
 }
