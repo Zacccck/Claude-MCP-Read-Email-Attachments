@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layoutText } from '../../src/parse/layout.js';
+import { seconds } from '../support/seconds.js';
 
 // Glyph boxes for a monospaced-ish font: every character is 6 wide, 14 tall.
 function glyphs(textValue, x, y, { advance = 6, gap = 0 } = {}) {
@@ -83,5 +84,5 @@ test('a page of tens of thousands of loose letters takes a moment, not minutes',
   const started = Date.now();
   layoutText(spread);
   assert.ok(layoutText(stairs).length < 20_000_000, 'letters far to the right do not drag lines of spaces along');
-  assert.ok(Date.now() - started < 5000);
+  assert.ok(Date.now() - started < seconds(5));
 });

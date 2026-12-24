@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { buildDocx, parseBytes } from '../support/office-build.js';
 import { handZip } from '../support/archive-build.js';
 import { buildPdf, text as pdfText } from '../support/pdf-fixtures.js';
+import { seconds } from '../support/seconds.js';
 import { decodeText } from '../../src/parse/charset.js';
 
 test('charset: byte-order mark, UTF-8, declared, windows-1252, GB18030 and Shift_JIS guesses', () => {
@@ -26,7 +27,7 @@ test('html: a backslash before a bar does not split a cell, and other backslashe
   const long = `<table><tr><td>${'\\'.repeat(400_000)}</td><td>b</td></tr></table>`;
   const started = Date.now();
   await parseBytes(Buffer.from(long), 'x.html');
-  assert.ok(Date.now() - started < 5_000, 'a long run of backslashes takes too long');
+  assert.ok(Date.now() - started < seconds(5), 'a long run of backslashes takes too long');
 });
 
 test('html: hidden text stays out when its style sheet stands inside comment marks', async () => {

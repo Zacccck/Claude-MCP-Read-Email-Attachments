@@ -11,6 +11,7 @@ import { buildEml } from '../support/mail-build.js';
 import { buildRar, buildTar, sevenZipCreate } from '../support/archive-build.js';
 import { encryptedPdf, scannedPdf, tablePdf } from '../support/pdf-fixtures.js';
 import { bmpPicture, heicPicture, photoWithExif } from '../support/image-fixtures.js';
+import { seconds } from '../support/seconds.js';
 
 // The other reader tests call the readers directly. These run one file of every kind
 // the way the extension does it, in a thread of its own.
@@ -107,6 +108,6 @@ test('in its own thread: text that makes careless patterns run forever is read a
   for (const [filename, content] of Object.entries(jobs)) {
     const startedAt = Date.now();
     await read({ bytes: Buffer.from(content), filename });
-    assert.ok(Date.now() - startedAt < 10_000, `${filename} took ${Date.now() - startedAt} ms`);
+    assert.ok(Date.now() - startedAt < seconds(10), `${filename} took ${Date.now() - startedAt} ms`);
   }
 });

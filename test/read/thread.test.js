@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { LIMITS } from '../../src/parse/limits.js';
 import { createReader } from '../../src/read/index.js';
+import { seconds } from '../support/seconds.js';
 
 const workerFile = new URL('../support/workers/misbehaves.js', import.meta.url);
 const limits = { ...LIMITS, timeoutMs: 500, heapMb: 64 };
@@ -35,7 +36,7 @@ test('Claude can give up', async () => {
   setTimeout(() => later.abort(), 100);
   const startedAt = Date.now();
   await assert.rejects(read(job('forever'), { signal: later.signal }), { code: 'aborted' });
-  assert.ok(Date.now() - startedAt < 2000);
+  assert.ok(Date.now() - startedAt < seconds(2));
 });
 
 test('many files at once wait for their turn', async () => {

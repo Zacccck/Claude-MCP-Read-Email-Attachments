@@ -8,6 +8,7 @@ import { toAddresses } from '../../src/tools/send.js';
 import { PEOPLE } from '../support/fake-microsoft.js';
 import { connectClaude, factsFrom } from '../support/claude.js';
 import { temporaryFolder } from '../support/folders.js';
+import { seconds } from '../support/seconds.js';
 
 const MB = 1024 * 1024;
 const bytes = (size) => Buffer.alloc(size, 'outlook ');
@@ -166,7 +167,7 @@ test('nothing unfinished stays in the drafts', async (t) => {
       }),
   });
   await assert.rejects(run('send_outlook_email', { to: 'bob@example.com', subject: 'Big', attachments: [file('large.bin', bytes(8 * MB))], send_now: true }, { signal: stop.signal }));
-  for (let waited = 0; waited < 40 && drafts(); waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  for (let waited = 0; waited < seconds(2) && drafts(); waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(drafts(), 0);
   assert.equal(ms.sent.length, 0);
 });

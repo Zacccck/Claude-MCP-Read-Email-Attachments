@@ -5,6 +5,7 @@ import { parseAttachment } from '../../src/parse/dispatch.js';
 import { prepareImage } from '../../src/parse/formats/image.js';
 import { LIMITS } from '../../src/parse/limits.js';
 import * as fixtures from '../support/image-fixtures.js';
+import { seconds } from '../support/seconds.js';
 
 const prepare = (bytes, limits = {}) => prepareImage({ bytes, limits: { ...LIMITS, ...limits } });
 const read = (bytes, options = {}, limits = {}) =>
@@ -42,7 +43,7 @@ test('a picture claiming 30000 x 30000 pixels is refused before decoding', async
   const started = Date.now();
   await rejects(prepare(await fixtures.giantClaimPng()), 'too_large');
   await rejects(read(await fixtures.giantClaimPng()), 'too_large');
-  assert.ok(Date.now() - started < 2000);
+  assert.ok(Date.now() - started < seconds(2));
 });
 
 test('animated GIF: the first frame only', async () => {

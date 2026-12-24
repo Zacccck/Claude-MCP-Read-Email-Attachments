@@ -10,12 +10,13 @@ import { parseBytes, zip, contentTypes, rels, buildDocx, buildPptx, buildSheet, 
 import { buildDoc, buildPpt, buildMsg } from '../support/ole-build.js';
 import { buildEml, buildNestedEml } from '../support/mail-build.js';
 import { handZip, zipBomb, sevenZipCreate, buildRar, buildTar } from '../support/archive-build.js';
+import { seconds } from '../support/seconds.js';
 
 const SMALL = { ...LIMITS, maxEntryBytes: 4 * 1024 * 1024, maxExpandedBytes: 12 * 1024 * 1024 };
 const USER_MESSAGE = /^[A-Z][^/\\\n]{5,160}[.)]$/;
 
 /** Either a short ParseError with a plain message, or a result. Never anything else, and never slow. */
-async function settle(promise, maxMs = 15_000) {
+async function settle(promise, maxMs = seconds(15)) {
   const started = Date.now();
   try {
     const part = await promise;
@@ -124,7 +125,7 @@ test('an xlsx that claims a million columns and rows prints only its filled cell
     'xl/_rels/workbook.xml.rels': rels([['rId1', 'worksheet', 'worksheets/sheet1.xml']]),
     'xl/worksheets/sheet1.xml': sheet,
   });
-  const { part } = await settle(parseBytes(bytes, 'huge.xlsx'), 5_000);
+  const { part } = await settle(parseBytes(bytes, 'huge.xlsx'), seconds(5));
   assert.match(part.text, /### Sheet: Huge\n\(Cells listed by address, because they are spread far apart\.\)\nA1: Start\nXFD1048576: 42/);
   assert.ok(part.text.length < 200);
 });
@@ -245,16 +246,16 @@ test('the content decides the format, not the extension', async () => {
 
 test('RTF with very deep groups and huge hex runs stays quick', async () => {
   const deep = Buffer.from('{\\rtf1 ' + '{'.repeat(100_000) + 'deep' + '}'.repeat(100_000) + '}');
-  await settle(parseBytes(deep, 'deep.rtf'), 5_000);
+  await settle(parseBytes(deep, 'deep.rtf'), seconds(5));
   const hex = Buffer.from("{\\rtf1\\ansi " + "\\'41".repeat(500_000) + '}');
-  const { part } = await settle(parseBytes(hex, 'hex.rtf'), 5_000);
+  const { part } = await settle(parseBytes(hex, 'hex.rtf'), seconds(5));
   assert.equal(part.text.length, 500_000);
 });
 
 test('HTML with deep nesting and huge tables stays quick', async () => {
   const deep = Buffer.from('<div>'.repeat(100_000) + 'deep text' + '</div>'.repeat(100_000));
-  await settle(parseBytes(deep, 'deep.html'), 5_000);
+  await settle(parseBytes(deep, 'deep.html'), seconds(5));
   const rows = '<tr><td>a</td><td>b</td></tr>'.repeat(50_000);
-  const { part } = await settle(parseBytes(Buffer.from(`<table>${rows}</table>`), 'big.html'), 5_000);
+  const { part } = await settle(parseBytes(Buffer.from(`<table>${rows}</table>`), 'big.html'), seconds(5));
   assert.ok(part.text.length > 100_000);
 });

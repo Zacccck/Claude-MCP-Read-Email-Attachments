@@ -81,7 +81,7 @@ npx electron@45 test/claude-app.cjs "/tmp/Claude Extensions/server.mjs"   # the 
 
 GitHub does all of this for every push, on Linux, macOS and Windows, and once a week. Its Macs with a chip from Apple are often not available, and a check that waits for 15 minutes counts as failed, so the checks use Macs with Intel (`macos-15-intel`, which GitHub offers until 2027). Nothing in this project depends on the chip.
 
-Rules for tests: only invented people, emails and files, at `example.com`. Never a real mailbox. A new kind of file or a fixed mistake comes with a test.
+Rules for tests: only invented people, emails and files, at `example.com`. Never a real mailbox. A new kind of file or a fixed mistake comes with a test. Limits of time go through `test/support/seconds.js`, which allows more on GitHub: its machines are sometimes several times slower, and a check that is red now and then helps nobody.
 
 ## Publish a new version
 

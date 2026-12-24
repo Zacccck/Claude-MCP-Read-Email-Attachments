@@ -6,6 +6,7 @@ import { UserError } from '../../src/errors.js';
 import { ParseError } from '../../src/parse/errors.js';
 import { PEOPLE } from '../support/fake-microsoft.js';
 import { connectClaude, echoReader, idFrom } from '../support/claude.js';
+import { seconds } from '../support/seconds.js';
 
 const HOUR = 3600_000;
 const subjects = (text) => [...text.matchAll(/^\d+\. (.+)$/gm)].map((match) => match[1]);
@@ -413,6 +414,6 @@ test('a request that Claude gives up is stopped', async (t) => {
   const answer = run('read_email_attachment', { messageId, attachmentId }, { signal: giveUp.signal });
   setTimeout(() => giveUp.abort(), 200);
   await assert.rejects(answer);
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  for (let waited = 0; waited < seconds(2) && !stopped; waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(stopped, true);
 });

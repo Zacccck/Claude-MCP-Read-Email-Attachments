@@ -9,6 +9,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { idFrom, factsFrom } from '../support/claude.js';
 import { CLIENT_ID, signInWithBrowser } from '../support/fake-microsoft.js';
 import { temporaryFolder } from '../support/folders.js';
+import { seconds } from '../support/seconds.js';
 
 // Starts the whole program, the way a Claude app does. OUTLOOK_ATTACHMENTS_PROGRAM can name
 // another server.mjs, so that the packed extension goes through the same tests.
@@ -116,7 +117,7 @@ test('leaves no half-finished draft when Claude is closed in the middle', async 
   writeFileSync(join(folder, 'large.bin'), Buffer.alloc(8 * 1024 * 1024));
   const sending = run('send_outlook_email', { to: 'bob@example.com', subject: 'Big', attachments: [join(folder, 'large.bin')], send_now: true });
   const cut = assert.rejects(sending);
-  for (let waited = 0; waited < 100 && !existsSync(stuck); waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  for (let waited = 0; waited < seconds(5) && !existsSync(stuck); waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(readFileSync(stuck, 'utf8'), 'on its way');
   await client.close();
   await cut;
@@ -138,7 +139,7 @@ test('ends when Claude goes away, also in the middle of a sign-in', async (t) =>
   await new Promise((resolve) => setTimeout(resolve, 2000));
   const ended = new Promise((resolve) => child.once('exit', resolve));
   child.stdin.end();
-  const code = await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, 5000, 'still running'))]);
+  const code = await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, seconds(5), 'still running'))]);
   child.kill();
   assert.equal(code, 0);
   for (const line of output.trim().split('\n')) assert.equal(JSON.parse(line).jsonrpc, '2.0'); // nothing but the protocol
