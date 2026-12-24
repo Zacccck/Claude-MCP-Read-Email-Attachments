@@ -79,7 +79,7 @@ OUTLOOK_ATTACHMENTS_PROGRAM="/tmp/Claude Extensions/server.mjs" node --test --te
 npx electron@45 test/claude-app.cjs "/tmp/Claude Extensions/server.mjs"   # the way Claude Desktop runs it
 ```
 
-GitHub does all of this for every push, on Linux, macOS and Windows, and once a week.
+GitHub does all of this for every push, on Linux, macOS and Windows, and once a week. Its Macs with a chip from Apple are often not available, and a check that waits for 15 minutes counts as failed, so the checks use Macs with Intel (`macos-15-intel`, which GitHub offers until 2027). Nothing in this project depends on the chip.
 
 Rules for tests: only invented people, emails and files, at `example.com`. Never a real mailbox. A new kind of file or a fixed mistake comes with a test.
 
