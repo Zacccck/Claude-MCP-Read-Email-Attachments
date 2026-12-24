@@ -104,11 +104,13 @@ test('is honest when Microsoft does not confirm', async (t) => {
     [() => ms.graphError(400, 'ErrorInvalidRecipients'), /did not accept one of the addresses/],
     [() => ms.graphError(403, 'ErrorSendAsDenied'), /does not allow/],
     [() => ms.graphError(400, 'ErrorMessageSizeExceeded'), /larger than/],
+    // Accepted, and then the connection breaks: that must not look like a failure, or it goes out twice.
+    [() => new Response(new ReadableStream({ start: (stream) => stream.error(new TypeError('terminated')) }), { status: 202 }), /^The email was sent/],
   ];
   for (const [reply, expected] of cases) {
     ms.state.replies.push({ match: (request, url) => url.pathname.endsWith('/sendMail'), reply });
     const answer = await send();
-    assert.equal(answer.isError, true);
+    assert.equal(answer.isError ?? false, !/was sent/.test(expected.source), answer.text);
     assert.match(answer.text, expected);
   }
   assert.equal(ms.requests.filter(({ url }) => url.endsWith('/sendMail')).length, cases.length); // never sent twice
@@ -128,6 +130,47 @@ test('answers an email above the quoted original', async (t) => {
   assert.equal(ms.sent[0].attachments[0].name, 'a.txt');
 });
 
+test('an answer to everybody goes to everybody, also when somebody is added', async (t) => {
+  const { ms, run } = await setUp(t);
+  const [carol, dave] = ['carol', 'dave'].map((name) => ({ name, address: `${name}@example.com` }));
+  const { id } = ms.addMessage('alice', { subject: 'Plan', to: [PEOPLE.alice, carol], cc: [dave] });
+  const answer = async (people) => {
+    await run('send_outlook_email', { replyToMessageId: id, replyAll: true, body: 'Hi', send_now: true, ...people });
+    return ['toRecipients', 'ccRecipients', 'bccRecipients'].map((list) => addressesOf(ms.sent.at(-1)[list]).join(' '));
+  };
+  assert.deepEqual(await answer({ cc: 'frank@example.com, DAVE@example.com' }), ['bob@example.com', 'carol@example.com frank@example.com DAVE@example.com', '']);
+  assert.deepEqual(await answer({ to: 'frank@example.com' }), ['bob@example.com frank@example.com', 'carol@example.com dave@example.com', '']);
+  // Somebody who is named gets the new place, and gets the email once.
+  assert.deepEqual(await answer({ to: 'carol@example.com', bcc: 'dave@example.com' }), ['bob@example.com carol@example.com', '', 'dave@example.com']);
+});
+
+test('nothing unfinished stays in the drafts', async (t) => {
+  const { ms, run, file } = await setUp(t);
+  const { id } = ms.addMessage('alice', { subject: 'Question', attachments: [{ name: 'a.txt', bytes: 'A' }] });
+  const drafts = () => [...ms.boxes.alice.values()].filter((message) => message.isDraft).length;
+
+  // Microsoft does not accept the text of an answer.
+  ms.state.replies.push({ match: (request) => request.method === 'PATCH', reply: () => ms.graphError(400, 'ErrorInvalidRecipients') });
+  const refused = await run('send_outlook_email', { replyToMessageId: id, body: 'Hi', to: 'bob@example.com' });
+  assert.match(refused.text, /one of the addresses.*Nothing was sent/);
+  assert.equal(drafts(), 0);
+
+  // The person presses Stop while a file is on its way.
+  const stop = new AbortController();
+  ms.state.replies.push({
+    match: (request, url) => url.host === 'outlook.office.com',
+    reply: (request, signal) =>
+      new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        stop.abort();
+      }),
+  });
+  await assert.rejects(run('send_outlook_email', { to: 'bob@example.com', subject: 'Big', attachments: [file('large.bin', bytes(8 * MB))], send_now: true }, { signal: stop.signal }));
+  for (let waited = 0; waited < 40 && drafts(); waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(drafts(), 0);
+  assert.equal(ms.sent.length, 0);
+});
+
 test('wrong or missing addresses stop everything', async (t) => {
   const { ms, run } = await setUp(t);
   for (const args of [{ to: 'bob' }, { to: 'bob@example.com, carol@' }, { send_now: true }, { to: '', send_now: true }, {}]) {
@@ -140,6 +183,13 @@ test('wrong or missing addresses stop everything', async (t) => {
   assert.deepEqual(toAddresses(['Ann, Dr. <ann@x.com>', 'b@y.org, c@z.org']), ['ann@x.com', 'b@y.org', 'c@z.org']);
   assert.deepEqual(toAddresses('Ann <ann@x.com>, Bob <b@y.org>'), ['ann@x.com', 'b@y.org']);
   assert.deepEqual(toAddresses(undefined), []);
+  // The signs that people use in Chinese and Japanese
+  assert.deepEqual(toAddresses('Ann <ann@x.com>；Bob <b@y.org>，c@z.org、d@z.org'), ['ann@x.com', 'b@y.org', 'c@z.org', 'd@z.org']);
+  assert.deepEqual(toAddresses('ann@x.com <ann@x.com>'), ['ann@x.com']);
+  // Nobody may be left out silently.
+  for (const unclear of ['Ann <ann@x.com> Bob <b@y.org>', 'Ann <ann@x.com> and Bob <b@y.org>', 'Ann <ann@x.com> / b@y.org', 'ann@x.com Bob <b@y.org>', 'ann@x.com and b@y.org', '＜ann@x.com＞']) {
+    assert.throws(() => toAddresses(unclear), { code: 'bad_recipient' }, unclear);
+  }
 });
 
 test('private files stay on the computer', async (t) => {
@@ -188,10 +238,10 @@ test('the settings can limit the folders and the size', async (t) => {
   assert.equal(ms.requests.length, 0);
 });
 
-test('places where programs keep passwords and keys are closed', (t) => {
-  const folder = temporaryFolder(t);
+test('places where programs keep their own data are closed', (t) => {
+  const home = temporaryFolder(t);
   const place = (path) => {
-    const file = join(folder, ...path.split('/'));
+    const file = join(home, ...path.split('/'));
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, 'x');
     return file;
@@ -200,26 +250,37 @@ test('places where programs keep passwords and keys are closed', (t) => {
     'Library/Keychains/login.keychain-db',
     'Library/Messages/chat.db',
     'Library/Application Support/Google/Chrome/Default/Login Data',
-    'Library/Application Support/Firefox/Profiles/a/logins.json',
+    'Library/Application Support/Slack/Cookies',
     'Library/Application Support/Claude/claude_desktop_config.json',
-    'Library/Application Support/Claude/Claude Extensions Settings/a.json',
-    'AppData/Local/Microsoft/Edge/User Data/Default/Login Data',
-    'AppData/Roaming/Microsoft/Credentials/a',
+    'Library/Group Containers/a.example/ChatStorage.sqlite',
+    'AppData/Roaming/gcloud/credentials.db',
+    'AppData/Local/Microsoft/Outlook/anna.ost',
     'AppData/Local/Packages/Mozilla.Firefox_x/LocalCache/Roaming/Mozilla/Firefox/Profiles/a/key4.db',
+    'snap/chromium/common/chromium/Default/Login Data',
+    // The same places of another person, or in a copy on another disk
+    'Backup/Users/anna/Library/Keychains/login.keychain-db',
+    'Backup/Users/anna/AppData/Roaming/Microsoft/Credentials/a',
   ];
   const open = [
     'Library/Mobile Documents/com~apple~CloudDocs/report.pdf',
     'Library/CloudStorage/OneDrive-Example/report.pdf',
     'Library/Application Support/Claude/local-agent-mode-sessions/a/outputs/report.pdf',
     'AppData/Local/Temp/report.pdf',
-    'Library/Application Support/Archive/report.pdf',
+    'AppData/Local/Packages/Claude_x/LocalCache/Local/Temp/report.pdf',
+    'AppData/Local/Packages/Claude_x/LocalCache/Roaming/Claude/local-agent-mode-sessions/a/outputs/report.pdf',
+    'Documents/Library/report.pdf',
     'Documents/Google Chrome manual.pdf',
   ];
-  for (const sendFolders of [[], [folder]]) {
-    const rules = { sendFolders, dataFolder: join(folder, 'data') };
+  for (const sendFolders of [[], [home]]) {
+    const rules = { home, sendFolders, dataFolder: join(home, 'data') };
     for (const path of closed) assert.throws(() => checkOutgoingFile(place(path), rules), { code: 'hidden_file' }, path);
     for (const path of open) assert.ok(checkOutgoingFile(place(path), rules), path);
   }
+  // Somebody who names such a folder in the settings means it, but the passwords of a browser stay closed.
+  const chosen = { home, sendFolders: [join(home, 'Library', 'Application Support')], dataFolder: join(home, 'data') };
+  assert.ok(checkOutgoingFile(place('Library/Application Support/Drawings/plan.pdf'), chosen));
+  assert.throws(() => checkOutgoingFile(place('Library/Application Support/Google/Chrome/Default/Login Data'), chosen), { code: 'hidden_file' });
+
   assert.deepEqual(['\\\\server\\share\\a.pdf', '//server/share/a.pdf', 'C:\\a.pdf'].map((path) => isOnServer(path, 'win32')), [true, true, false]);
   assert.equal(isOnServer('//Users/anna/a.pdf', 'darwin'), false);
 });

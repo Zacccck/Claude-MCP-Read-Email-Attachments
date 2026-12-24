@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { APP_NAME } from '../config.js';
@@ -19,9 +19,19 @@ export function safeFileName(name) {
   return WINDOWS_NAMES.test(clean) ? `_${clean}` : clean || 'attachment';
 }
 
-export function createOriginals({ folder = join(tmpdir(), APP_NAME), now = Date.now } = {}) {
+/** On Linux all people of a computer share one temporary folder, so everyone needs a name of their own there. */
+const defaultFolder = () => join(tmpdir(), process.platform === 'linux' ? `${APP_NAME}-${process.getuid()}` : APP_NAME);
+
+export function createOriginals({ folder = defaultFolder(), now = Date.now } = {}) {
+  /** Somebody else could have put a folder with this name there, or a link to a place where nothing may be deleted. */
+  const isOurs = () => {
+    const facts = lstatSync(folder);
+    return facts.isDirectory() && (!process.getuid || facts.uid === process.getuid());
+  };
+
   const cleanUp = () => {
     try {
+      if (!isOurs()) return;
       for (const name of readdirSync(folder)) {
         const item = join(folder, name);
         if (now() - statSync(item).mtimeMs > DAY) rmSync(item, { recursive: true, force: true });
@@ -37,6 +47,7 @@ export function createOriginals({ folder = join(tmpdir(), APP_NAME), now = Date.
     keep({ name, bytes }) {
       try {
         mkdirSync(folder, { recursive: true, mode: 0o700 });
+        if (!isOurs()) return '';
         chmodSync(folder, 0o700);
         cleanUp();
         const file = join(mkdtempSync(join(folder, 'file-')), safeFileName(name));

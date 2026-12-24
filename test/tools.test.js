@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { utimesSync, writeFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { hasBrowser, isMicrosoftLink, openLink } from '../src/auth/browser.js';
@@ -26,6 +26,20 @@ test('settings: empty and odd values never stop the start', (t) => {
   assert.equal(odd.tenant, 'common');
   assert.equal(odd.maxSendBytes, 25 * 1024 * 1024);
   assert.equal(odd.signInMethod, 'auto');
+  // An unclear word must not open more than the person wanted.
+  const unclear = config(t, { M365_READ_ONLY: 'ja', M365_AUTO_OPEN_BROWSER: 'no' });
+  assert.deepEqual([unclear.readOnly, unclear.openBrowser], [true, false]);
+  assert.match(unclear.problems.join(), /M365_READ_ONLY has to be true or false/);
+});
+
+test('settings: a folder that cannot be written to is not used', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
+  const folder = temporaryFolder(t);
+  const home = process.env.HOME;
+  t.after(() => (process.env.HOME = home));
+  process.env.HOME = folder;
+  mkdirSync(join(folder, 'locked'), { mode: 0o500 });
+  const { dataFolder } = loadConfig({ env: { M365_MCP_DATA_DIR: join(folder, 'locked') }, programFolder: folder });
+  assert.equal(dataFolder, join(folder, '.m365-attachment-reader-mcp-local'));
 });
 
 test('settings: from the app, and from a .env file', (t) => {
@@ -162,6 +176,19 @@ test('original files: safe names, private, gone after a day', (t) => {
   for (const [given, expected] of [['../../etc/passwd', '_.._etc_passwd'], ['a:b*c?.xlsx', 'a_b_c_.xlsx'], ['.hidden', 'hidden'], ['CON.txt', '_CON.txt'], ['', 'attachment'], ['report. ', 'report'], ['合同 2026.docx', '合同 2026.docx'], ['x\u202efdp.exe', 'x fdp.exe']]) {
     assert.equal(safeFileName(given), expected, given);
   }
+  if (process.platform !== 'win32') {
+    // Somebody else on this computer has put a link in the place of the folder.
+    const documents = join(folder, '..', 'Documents');
+    mkdirSync(documents);
+    writeFileSync(join(documents, 'old.txt'), 'x');
+    utimesSync(join(documents, 'old.txt'), old, old);
+    symlinkSync(documents, join(folder, '..', 'link'));
+    const planted = createOriginals({ folder: join(folder, '..', 'link') });
+    planted.cleanUp();
+    assert.equal(planted.keep({ name: 'a.txt', bytes: Buffer.from('1') }), '');
+    assert.deepEqual(readdirSync(documents), ['old.txt']);
+  }
+
   const long = safeFileName(`${'n'.repeat(400)}.docx`);
   assert.ok(long.length <= 132 && long.endsWith('.docx'));
 });

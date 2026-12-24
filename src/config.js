@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 
@@ -36,12 +36,8 @@ export function setting(value) {
 /** `~/Desktop` -> the real folder. */
 export const withHome = (path) => (/^~(?=$|[\\/])/.test(path) ? homedir() + path.slice(1) : path);
 
-function flag(value, fallback) {
-  const text = value.toLowerCase();
-  if (['true', '1', 'yes', 'on'].includes(text)) return true;
-  if (['false', '0', 'no', 'off'].includes(text)) return false;
-  return fallback;
-}
+const YES = ['true', '1', 'yes', 'y', 'on'];
+const NO = ['false', '0', 'no', 'n', 'off'];
 
 /** The one folder this program writes to. Its name is the same since the first version, so sign-ins survive updates. */
 function openDataFolder(chosen, env, programFolder) {
@@ -53,9 +49,10 @@ function openDataFolder(chosen, env, programFolder) {
   for (const folder of candidates) {
     try {
       mkdirSync(folder, { recursive: true, mode: 0o700 });
+      accessSync(folder, constants.W_OK);
       return folder;
     } catch {
-      // not writable, try the next one
+      // nothing can be written there, try the next one
     }
   }
   throw new Error('No folder could be created for the sign-in. Set M365_MCP_DATA_DIR to a folder that can be written to.');
@@ -92,6 +89,16 @@ export function loadConfig({ env = process.env, programFolder }) {
     problems.push('The tenant in the settings is not valid, so "common" is used. Most people leave this setting as it is.');
   }
 
+  /** A word that is neither yes nor no counts as `ifUnclear`, and health_check says so. */
+  function flag(name, { ifEmpty, ifUnclear }) {
+    const text = get(name).toLowerCase();
+    if (!text) return ifEmpty;
+    if (YES.includes(text)) return true;
+    if (NO.includes(text)) return false;
+    problems.push(`The setting ${name} has to be true or false, so "${ifUnclear}" is used.`);
+    return ifUnclear;
+  }
+
   const maxTotal = Number(get('M365_SEND_MAX_BYTES'));
   const method = get('M365_SIGN_IN').toLowerCase();
 
@@ -100,8 +107,8 @@ export function loadConfig({ env = process.env, programFolder }) {
     /** True when the ID comes from the settings, so it cannot be replaced in a chat. */
     clientIdIsFixed: Boolean(clientId),
     tenant,
-    readOnly: flag(get('M365_READ_ONLY'), false),
-    openBrowser: flag(get('M365_AUTO_OPEN_BROWSER'), true),
+    readOnly: flag('M365_READ_ONLY', { ifEmpty: false, ifUnclear: true }),
+    openBrowser: flag('M365_AUTO_OPEN_BROWSER', { ifEmpty: true, ifUnclear: true }),
     signInMethod: ['browser', 'code'].includes(method) ? method : 'auto',
     /** Files may only be attached from these folders. Empty: from anywhere except private places. */
     sendFolders: get('M365_SEND_ALLOWED_DIRS')
