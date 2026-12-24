@@ -53,7 +53,7 @@ That is all. Try: *Show me my latest emails with attachments.*
 
 **Something does not work?** [Look here](docs/troubleshooting.md).
 **You use Claude Code or another program?** [Other ways to install](docs/other-ways-to-install.md).
-**Can you trust the file?** Everybody can read the program on this page, and GitHub makes the file from exactly this text. You can [check that yourself](docs/other-ways-to-install.md#check-the-file).
+**Can you trust the file?** Everybody can read the whole program on this page, and GitHub builds the file from exactly that. You can [check it yourself](docs/other-ways-to-install.md#check-the-file).
 
 ## Do you need it?
 
