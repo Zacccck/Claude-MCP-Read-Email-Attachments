@@ -417,7 +417,17 @@ async function restoreAccountFromCache() {
   try {
     const accounts = await pca.getTokenCache().getAllAccounts();
     if (accounts && accounts.length > 0) {
-      currentAccount = accounts[0];
+      // Prefer the account that belongs to the configured tenant. A stale account
+      // from another tenant (for example an old personal sign-in) could otherwise
+      // sit first in the list, fail to refresh, and ask for a new sign-in on every start.
+      const preferred =
+        TENANT_ID && TENANT_ID !== "common"
+          ? accounts.find(
+              (account) =>
+                account.tenantId === TENANT_ID || account.homeAccountId?.includes(TENANT_ID)
+            )
+          : null;
+      currentAccount = preferred || accounts[0];
       setAuthState({
         status: "authenticated",
         account: currentAccount.username || null,
@@ -442,28 +452,40 @@ async function getValidAccessToken() {
   }
 
   if (currentAccount) {
+    // Try the preferred account first, then any other saved account that still
+    // works, before asking for a new sign-in.
+    const candidates = [currentAccount];
     try {
-      const silent = await pca.acquireTokenSilent({
-        account: currentAccount,
-        scopes: SCOPES,
-      });
-
-      if (silent?.accessToken) {
-        cachedAccessToken = silent.accessToken;
-        cachedTokenExpiresAt = silent.expiresOn
-          ? silent.expiresOn.getTime()
-          : Date.now() + 50 * 60 * 1000;
-
-        setAuthState({
-          status: "authenticated",
-          account: currentAccount?.username || null,
-          error: null,
-        });
-
-        return silent.accessToken;
+      const saved = await pca.getTokenCache().getAllAccounts();
+      for (const account of saved || []) {
+        if (account.homeAccountId !== currentAccount.homeAccountId) candidates.push(account);
       }
     } catch (err) {
-      log("acquireTokenSilent failed", err?.message || String(err));
+      log("getAllAccounts failed", err?.message || String(err));
+    }
+
+    for (const account of candidates) {
+      try {
+        const silent = await pca.acquireTokenSilent({ account, scopes: SCOPES });
+
+        if (silent?.accessToken) {
+          currentAccount = account;
+          cachedAccessToken = silent.accessToken;
+          cachedTokenExpiresAt = silent.expiresOn
+            ? silent.expiresOn.getTime()
+            : Date.now() + 50 * 60 * 1000;
+
+          setAuthState({
+            status: "authenticated",
+            account: account.username || null,
+            error: null,
+          });
+
+          return silent.accessToken;
+        }
+      } catch (err) {
+        log("acquireTokenSilent failed", err?.message || String(err));
+      }
     }
   }
 
