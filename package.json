@@ -1,77 +1,83 @@
 {
   "name": "m365-attachment-reader-mcp-local",
-  "version": "0.2.0",
-  "description": "A local stdio MCP server for Claude Desktop that reads and parses Outlook email attachments (PDF, OCR-scanned PDF, Word, PowerPoint, Excel, images, archives, MSG) and sends local files such as PPTX as Outlook attachments via the Microsoft Graph API.",
+  "version": "0.3.0",
+  "description": "Lets Claude read what is inside Outlook email attachments (PDF, scans, Word, Excel, PowerPoint, ZIP, RAR, 7z, attached emails) and send emails with files from your computer. Runs on your own computer.",
   "type": "module",
   "main": "server.mjs",
   "bin": {
-    "m365-attachment-reader-mcp-local": "./server.mjs"
+    "m365-attachment-reader-mcp-local": "server.mjs"
   },
   "scripts": {
     "start": "node server.mjs",
-    "dev": "node --watch server.mjs",
-    "check": "node --check server.mjs"
+    "test": "node --test --test-force-exit \"test/**/*.test.js\"",
+    "build": "node scripts/build.js",
+    "check": "node scripts/check.js"
   },
   "files": [
     "server.mjs",
+    "src",
     "README.md",
+    "CHANGELOG.md",
+    "PRIVACY.md",
     "LICENSE",
-    "glama.json",
-    "server.json",
-    "manifest.json",
     ".env.example"
   ],
   "keywords": [
     "mcp",
+    "mcp-server",
     "model-context-protocol",
+    "claude",
     "claude-desktop",
-    "stdio",
     "mcpb",
-    "microsoft-365",
     "outlook",
+    "microsoft-365",
+    "microsoft-graph",
+    "email",
     "email-attachments",
     "send-email",
-    "sendmail",
+    "pdf",
     "ocr",
-    "powerpoint",
+    "docx",
+    "xlsx",
     "pptx",
-    "images",
     "zip",
-    "rar",
-    "7z",
-    "msg",
-    "microsoft-graph"
+    "eml",
+    "msg"
   ],
-  "author": "Zacccck",
+  "author": "Zacccck (https://github.com/Zacccck)",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments.git",
-    "directory": "MCP_local"
+    "url": "git+https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments.git"
   },
-  "homepage": "https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments",
+  "homepage": "https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments#readme",
   "bugs": {
     "url": "https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments/issues"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
-    "@azure/msal-node": "^5.1.2",
-    "@kenjiuno/msgreader": "^1.24.0",
-    "@modelcontextprotocol/sdk": "^1.29.0",
-    "7zip-bin": "^5.2.0",
-    "adm-zip": "^0.5.17",
-    "cfb": "^1.2.2",
-    "dotenv": "^17.4.1",
-    "exceljs": "^4.4.0",
-    "mammoth": "^1.12.0",
-    "node-7z": "^3.0.0",
-    "node-unrar-js": "^1.0.0",
-    "pdf-parse": "^1.1.1",
-    "pdf-to-img": "^6.0.0",
-    "sharp": "^0.34.5",
-    "tesseract.js": "^6.0.1",
-    "zod": "^4.3.6"
+    "@azure/msal-node": "7.2.5",
+    "@embedpdf/pdfium": "2.15.1",
+    "@imagemagick/magick-wasm": "0.0.47",
+    "@kenjiuno/msgreader": "1.29.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "7z-wasm": "1.2.0",
+    "cfb": "1.2.2",
+    "htmlparser2": "12.0.0",
+    "postal-mime": "4.3.0",
+    "saxes": "6.0.0",
+    "tesseract.js-core": "7.0.0",
+    "word-extractor": "1.0.4",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "sharp": "0.35.6"
   }
 }
