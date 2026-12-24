@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { checkOutgoingFile } from '../../src/files/outgoing.js';
+import { checkOutgoingFile, isOnServer } from '../../src/files/outgoing.js';
 import { toAddresses } from '../../src/tools/send.js';
 import { PEOPLE } from '../support/fake-microsoft.js';
 import { connectClaude, factsFrom } from '../support/claude.js';
@@ -175,7 +175,10 @@ test('the settings can limit the folders and the size', async (t) => {
   for (const name of ['Outgoing/a.txt', 'Outgoing/.hidden/b.txt', 'Outgoing2/c.txt']) writeFileSync(join(folder, name), 'x');
   const rules = { sendFolders: [join(folder, 'Outgoing')], dataFolder: join(folder, 'data') };
   assert.equal(checkOutgoingFile(join(folder, 'Outgoing', 'a.txt'), rules).name, 'a.txt');
-  assert.equal(checkOutgoingFile(join(folder, 'Outgoing', '.hidden', 'b.txt'), rules).name, 'b.txt'); // chosen on purpose
+  // Hidden places stay closed inside a chosen folder, unless the hidden folder itself was chosen.
+  assert.throws(() => checkOutgoingFile(join(folder, 'Outgoing', '.hidden', 'b.txt'), rules), { code: 'hidden_file' });
+  const onPurpose = { ...rules, sendFolders: [join(folder, 'Outgoing'), join(folder, 'Outgoing', '.hidden')] };
+  assert.equal(checkOutgoingFile(join(folder, 'Outgoing', '.hidden', 'b.txt'), onPurpose).name, 'b.txt');
   for (const path of [join(folder, 'Outgoing2', 'c.txt'), join(folder, 'Outgoing', '..', 'Outgoing2', 'c.txt')]) assert.throws(() => checkOutgoingFile(path, rules), { code: 'other_folder' });
 
   const { run, file, ms } = await setUp(t, { config: { maxSendBytes: 1 * MB } });
@@ -183,6 +186,42 @@ test('the settings can limit the folders and the size', async (t) => {
   assert.equal(answer.isError, true);
   assert.match(answer.text, /1\.2 MB together\. The limit is 1\.0 MB/);
   assert.equal(ms.requests.length, 0);
+});
+
+test('places where programs keep passwords and keys are closed', (t) => {
+  const folder = temporaryFolder(t);
+  const place = (path) => {
+    const file = join(folder, ...path.split('/'));
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, 'x');
+    return file;
+  };
+  const closed = [
+    'Library/Keychains/login.keychain-db',
+    'Library/Messages/chat.db',
+    'Library/Application Support/Google/Chrome/Default/Login Data',
+    'Library/Application Support/Firefox/Profiles/a/logins.json',
+    'Library/Application Support/Claude/claude_desktop_config.json',
+    'Library/Application Support/Claude/Claude Extensions Settings/a.json',
+    'AppData/Local/Microsoft/Edge/User Data/Default/Login Data',
+    'AppData/Roaming/Microsoft/Credentials/a',
+    'AppData/Local/Packages/Mozilla.Firefox_x/LocalCache/Roaming/Mozilla/Firefox/Profiles/a/key4.db',
+  ];
+  const open = [
+    'Library/Mobile Documents/com~apple~CloudDocs/report.pdf',
+    'Library/CloudStorage/OneDrive-Example/report.pdf',
+    'Library/Application Support/Claude/local-agent-mode-sessions/a/outputs/report.pdf',
+    'AppData/Local/Temp/report.pdf',
+    'Library/Application Support/Archive/report.pdf',
+    'Documents/Google Chrome manual.pdf',
+  ];
+  for (const sendFolders of [[], [folder]]) {
+    const rules = { sendFolders, dataFolder: join(folder, 'data') };
+    for (const path of closed) assert.throws(() => checkOutgoingFile(place(path), rules), { code: 'hidden_file' }, path);
+    for (const path of open) assert.ok(checkOutgoingFile(place(path), rules), path);
+  }
+  assert.deepEqual(['\\\\server\\share\\a.pdf', '//server/share/a.pdf', 'C:\\a.pdf'].map((path) => isOnServer(path, 'win32')), [true, true, false]);
+  assert.equal(isOnServer('//Users/anna/a.pdf', 'darwin'), false);
 });
 
 test('paths are understood the way people write them', (t) => {
