@@ -1,0 +1,15 @@
+name: An idea
+description: Something the extension could do or explain better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+      description: An example from your day helps more than a technical description. Please leave out names and addresses.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it now?

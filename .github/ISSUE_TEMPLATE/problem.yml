@@ -1,0 +1,53 @@
+name: Something does not work
+description: The setup, the sign-in, reading or sending
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. Everybody can read this page, so please leave out names, addresses and the text of your emails.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you want to do, and what did you see instead? The exact words of the message help a lot.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - Installing
+        - Getting the app ID
+        - Signing in
+        - Finding or reading emails
+        - Reading an attachment
+        - Writing or sending an email
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your computer
+      options: [Mac, Windows, Linux]
+    validations:
+      required: true
+  - type: dropdown
+    id: account
+    attributes:
+      label: Your Microsoft account
+      options: [Work or school, Personal (outlook.com or hotmail.com), I do not know]
+  - type: textarea
+    id: check
+    attributes:
+      label: What does Claude answer to "Check the Outlook extension"?
+      description: Copy it here, but remove your address.
+  - type: textarea
+    id: log
+    attributes:
+      label: The last lines of log.txt
+      description: |
+        On a Mac in ~/.m365-attachment-reader-mcp-local, on Windows in %LOCALAPPDATA%\m365-attachment-reader-mcp-local. It contains no addresses and nothing from your emails.
+      render: text
