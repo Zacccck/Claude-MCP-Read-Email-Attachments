@@ -48,7 +48,10 @@ export function createStore(folder) {
     /** Lets Microsoft's library read and write the sign-in. */
     cachePlugin: {
       async beforeCacheAccess(context) {
-        // An empty cache is loaded on purpose: another program may have signed out.
+        // The library adds the file to what it knows already. It has to forget that first, because
+        // another program may have signed out. An empty file is loaded for the same reason.
+        const known = context.tokenCache.getKVStore();
+        for (const key of Object.keys(known)) delete known[key];
         context.tokenCache.deserialize(read(cacheFile) || '{}');
       },
       async afterCacheAccess(context) {
@@ -56,7 +59,10 @@ export function createStore(folder) {
       },
     },
 
-    /** @returns {{ appId?: string, tenant?: string, method?: 'browser' | 'code', account?: string }} */
+    /**
+     * The tenant belongs to the app ID next to it.
+     * @returns {{ appId?: string, tenant?: string, method?: 'browser' | 'code', account?: string }}
+     */
     note: () => JSON.parse(read(noteFile) || '{}'),
     addToNote(changes) {
       const before = JSON.parse(read(noteFile) || '{}');

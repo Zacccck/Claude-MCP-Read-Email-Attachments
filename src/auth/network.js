@@ -14,6 +14,8 @@ export function createNetwork({ AuthError, fetchImpl = (...args) => globalThis.f
     let response;
     try {
       response = await fetchImpl(url, { method, headers, redirect: 'error', signal: AbortSignal.timeout(timeoutMs), ...(method === 'POST' ? { body } : {}) });
+      // Trouble at Microsoft says nothing about the sign-in. To the library it looks like no connection.
+      if (response.status === 429 || response.status >= 500) throw new Error('busy');
       answer = await response.json();
     } catch (error) {
       // A short gap in the connection must not end the wait for a person who types a code.

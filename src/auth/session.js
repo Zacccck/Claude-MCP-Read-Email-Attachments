@@ -3,7 +3,7 @@ import { SHARED_CLIENT_ID, cleanTenant, isClientId } from '../config.js';
 import { UserError } from '../errors.js';
 import { errorCode } from '../log.js';
 import { hasBrowser } from './browser.js';
-import { DONE_PAGE, FAILED_PAGE, SETUP_STEPS, errorNumber, explainSignInError, isOffline } from './messages.js';
+import { DONE_PAGE, FAILED_PAGE, OFFLINE, SETUP_STEPS, errorNumber, explainSignInError, isOffline } from './messages.js';
 import { createNetwork } from './network.js';
 
 // The Microsoft sign-in of the one person who uses this computer. There are two ways:
@@ -50,7 +50,10 @@ export function createSession({ config, store, log, openLink, fetchImpl, browser
 
   const appId = () => config.clientId || store.note().appId || SHARED_CLIENT_ID;
   /** "common" is what the settings say when nobody has touched them. */
-  const tenant = () => (config.tenant === 'common' && store.note().tenant) || config.tenant;
+  function tenant() {
+    const note = store.note();
+    return (config.tenant === 'common' && note.appId === appId() && note.tenant) || config.tenant;
+  }
 
   async function client() {
     const id = appId();
@@ -96,7 +99,7 @@ export function createSession({ config, store, log, openLink, fetchImpl, browser
         store.addToNote({ account: homeAccountId, method: store.note().method ?? 'code' });
         return { token: result.accessToken, account: String(account.username ?? '') };
       } catch (error) {
-        if (isOffline(error)) throw new UserError('offline', 'Microsoft 365 could not be reached. Check the internet connection and try again.');
+        if (isOffline(error)) throw new UserError('offline', OFFLINE);
         log('token_failed', { code: errorCode(error), kind: errorNumber(error) });
         doubtful.add(homeAccountId);
         last = error;
@@ -120,10 +123,16 @@ export function createSession({ config, store, log, openLink, fetchImpl, browser
   }
 
   async function finish(done, result, msal) {
+    const cache = msal.getTokenCache();
+    if (done.cancelled && store.note().account !== result.account.homeAccountId) {
+      // Too late: the person has signed out or started anew in the meantime.
+      await cache.removeAccount(result.account);
+      if (!(await cache.getAllAccounts()).length) store.forgetSignIn();
+      return;
+    }
     doubtful.clear();
     store.addToNote({ account: result.account.homeAccountId, method: done.method });
     // One person, one mailbox: a new sign-in replaces an older one.
-    const cache = msal.getTokenCache();
     for (const account of await cache.getAllAccounts()) {
       if (account.homeAccountId !== result.account.homeAccountId) await cache.removeAccount(account);
     }
@@ -133,7 +142,7 @@ export function createSession({ config, store, log, openLink, fetchImpl, browser
   }
 
   function start(msal, method) {
-    const own = { method, link: '', code: '', opened: false, cancelled: false, endsAt: Date.now() + BROWSER_MINUTES * MINUTE, cancel() {} };
+    const own = { msal, method, link: '', code: '', opened: false, cancelled: false, endsAt: Date.now() + BROWSER_MINUTES * MINUTE, cancel() {} };
     const ready = Promise.withResolvers();
     let request;
     if (method === 'browser') {
@@ -166,6 +175,7 @@ export function createSession({ config, store, log, openLink, fetchImpl, browser
         },
       };
       own.cancel = () => {
+        own.cancelled = true;
         options.cancel = true;
       };
       request = msal.acquireTokenByDeviceCode(options);
@@ -204,17 +214,20 @@ export function createSession({ config, store, log, openLink, fetchImpl, browser
     if (place && config.tenant !== 'common' && place !== config.tenant) {
       throw new UserError('fixed_id', 'A different tenant is set in the settings of this extension. Change it there.');
     }
+    if (!id && !place) return;
     // The tenant belongs to the app: with a new app ID, the old one is forgotten.
-    const newApp = id && id !== store.note().appId;
-    if (id || place) store.addToNote({ ...(id ? { appId: id } : {}), ...(place || newApp ? { tenant: place || undefined } : {}) });
+    const app = id || appId() || undefined;
+    const known = store.note();
+    store.addToNote({ appId: app, tenant: place || (known.appId === app ? known.tenant : undefined) });
   }
 
   /** Starts a sign-in, or brings back the page of one that is still waiting. */
-  async function begin({ method: wanted, appId: givenId, tenantId } = {}) {
+  async function beginNow({ method: wanted, appId: givenId, tenantId } = {}) {
     keepIds(givenId, tenantId);
     const msal = await client();
-    const method = chooseMethod(wanted);
-    if (flow && (flow.method !== method || Date.now() > flow.endsAt)) {
+    const method = chooseMethod(wanted ?? flow?.method);
+    // With another ID there is another client, and a page for the old one is of no use.
+    if (flow && (flow.msal !== msal || flow.method !== method || Date.now() > flow.endsAt)) {
       flow.cancel();
       flow = null;
     }
@@ -231,6 +244,14 @@ export function createSession({ config, store, log, openLink, fetchImpl, browser
     }
     problem = '';
     await Promise.race([start(msal, method), after(30_000)]);
+  }
+
+  /** One after the other: two calls at the same moment must not open two pages. */
+  let before = Promise.resolve();
+  function begin(given) {
+    const now = before.then(() => beginNow(given));
+    before = now.catch(() => {});
+    return now;
   }
 
   /** What to tell the person about the sign-in right now. */

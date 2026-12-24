@@ -160,6 +160,47 @@ test('takes the tenant of a company from the chat, together with the app ID', as
   assert.match((await fixed.session.status()).link, new RegExp(TENANT));
 });
 
+test('a corrected ID starts anew at once', async (t) => {
+  const { session, store } = setUp(t, { config: { clientId: '', clientIdIsFixed: false } });
+  const idOf = (link) => new URL(link).searchParams.get('client_id');
+  await session.begin({ appId: 'aaaaaaaa-bbbb-4ccc-8ddd-000000000000' }); // Microsoft shows the mistake only on its page
+  const wrong = (await session.status()).link;
+  await session.begin({ appId: CLIENT_ID });
+  const right = (await session.status()).link;
+  assert.deepEqual([idOf(wrong), idOf(right)], ['aaaaaaaa-bbbb-4ccc-8ddd-000000000000', CLIENT_ID]);
+  await session.begin({ tenantId: 'example.com' });
+  const { link } = await session.status();
+  assert.ok(link.startsWith('https://login.microsoftonline.com/example.com/'), link);
+  await assert.rejects(signInWithBrowser(right)); // the pages from before are closed
+  await signInWithBrowser(link);
+  await session.wait(10_000);
+  assert.equal((await session.status()).state, 'signed_in');
+
+  // A tenant from the chat belongs to its app: it is not used for another app from the settings.
+  const other = setUp(t, { folder: temporaryFolder(t), config: { clientId: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' } });
+  other.store.addToNote(store.note());
+  await other.session.begin({ method: 'browser' });
+  assert.match((await other.session.status()).link, /microsoftonline\.com\/common\//);
+  await other.session.signOut();
+});
+
+test('asking again does not disturb a sign-in that is under way', async (t) => {
+  const { session, opened, ms } = setUp(t);
+  ms.state.codeEnteredBy = 'pending';
+  await session.begin({ method: 'code' });
+  await session.begin();
+  const waiting = await session.status();
+  assert.deepEqual([waiting.method, waiting.code], ['code', 'TEST-CODE']);
+  assert.equal(ms.requests.filter(({ url }) => url.endsWith('/devicecode')).length, 1);
+  await session.signOut();
+
+  // Two calls at the same moment show one page, not two.
+  opened.length = 0;
+  await Promise.all([session.begin({ method: 'browser' }), session.begin({ method: 'browser' })]);
+  assert.equal(new Set(opened).size, 1);
+  await session.signOut();
+});
+
 test('an app ID from the settings cannot be replaced from a chat', async (t) => {
   const { session } = setUp(t);
   await assert.rejects(session.begin({ appId: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee' }), { code: 'fixed_id' });
@@ -193,6 +234,52 @@ test('signing out removes the sign-in, also for a page that is still open', asyn
   assert.equal((await session.status()).state, 'signed_out');
   assert.equal(existsSync(join(folder, 'msal-cache.json')), false);
   await assert.rejects(session.getToken(), { code: 'signed_out' });
+});
+
+test('a sign-out stays, whatever was under way', async (t) => {
+  const signedIn = async (folder, ms) => (await setUp(t, { folder, ms }).session.status()).state;
+  /** Holds back the next answer of Microsoft until it is let go. */
+  const hold = (ms, wanted) => {
+    const held = Promise.withResolvers();
+    const real = ms.fetch;
+    ms.fetch = async (input, init) => {
+      if (!wanted(String(init?.body ?? ''))) return real(input, init);
+      ms.fetch = real;
+      const answer = await real(input, init);
+      held.arrived();
+      await held.promise;
+      return answer;
+    };
+    const arrived = new Promise((resolve) => (held.arrived = resolve));
+    return { letGo: held.resolve, arrived };
+  };
+
+  // The sign-in is renewed, here or in another Claude app, while the person signs out.
+  for (const sameProgram of [true, false]) {
+    const { session, folder, ms } = setUp(t);
+    await session.begin({ method: 'code' });
+    await session.wait(10_000);
+    const renewing = sameProgram ? session : setUp(t, { folder, ms }).session;
+    await renewing.status();
+    const { letGo, arrived } = hold(ms, (body) => body.includes('grant_type=refresh_token'));
+    const renewal = renewing.getToken({ renew: true });
+    await arrived;
+    await session.signOut();
+    letGo();
+    await renewal.catch(() => {});
+    assert.equal(await signedIn(folder, ms), 'signed_out');
+  }
+
+  // The person has just typed the code, but signs out before the answer is here.
+  const { session, folder, ms } = setUp(t);
+  const { letGo, arrived } = hold(ms, (body) => body.includes('device_code='));
+  await session.begin({ method: 'code' });
+  await arrived;
+  await session.signOut();
+  letGo();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(await signedIn(folder, ms), 'signed_out');
+  assert.equal(existsSync(join(folder, 'msal-cache.json')), false);
 });
 
 test('a sign-out in one Claude app is noticed by the other', async (t) => {
@@ -262,15 +349,41 @@ test('a gap in the connection does not end the wait for a code', async (t) => {
   ms.state.codeEnteredBy = 'pending';
   await session.begin({ method: 'code' });
   const real = ms.fetch;
-  ms.fetch = async () => {
-    throw new TypeError('fetch failed');
-  };
-  await new Promise((resolve) => setTimeout(resolve, 1500));
-  assert.equal((await session.status()).state, 'waiting');
+  const gaps = [() => Promise.reject(new TypeError('fetch failed')), async () => Response.json({ error: 'temporarily_unavailable', error_codes: [90033] }, { status: 503 })];
+  for (const gap of gaps) {
+    ms.fetch = gap;
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+    assert.equal((await session.status()).state, 'waiting');
+  }
   ms.fetch = real;
   ms.state.codeEnteredBy = 'alice';
   await session.wait(10_000);
   assert.equal((await session.status()).state, 'signed_in');
+});
+
+test('trouble at Microsoft is not a sign-out, and never opens another mailbox', async (t) => {
+  // Two people have signed in with an older version, which kept them all.
+  const { store, ms, session, folder } = setUp(t);
+  const library = await import('@azure/msal-node');
+  const older = new library.PublicClientApplication({ auth: { clientId: CLIENT_ID, authority: 'https://login.microsoftonline.com/common' }, cache: { cachePlugin: store.cachePlugin }, system: { networkClient: createNetwork({ AuthError: library.AuthError, fetchImpl: ms.fetch }) } });
+  ms.state.accessLifetime = 1; // out of date at once, so that it has to be renewed
+  for (const user of ['alice', 'bob']) {
+    ms.state.codeEnteredBy = user;
+    await older.acquireTokenByDeviceCode({ scopes: ['User.Read', 'Mail.ReadWrite', 'Mail.Send'], deviceCodeCallback() {} });
+  }
+  const real = ms.fetch;
+  for (const status of [429, 500, 503]) {
+    let once = true;
+    ms.fetch = async (...args) => {
+      if (!once) return real(...args);
+      once = false;
+      return Response.json({ error: 'temporarily_unavailable', error_description: 'SECRET-DETAIL', error_codes: [90033] }, { status });
+    };
+    await assert.rejects(session.getToken({ renew: true }), { code: 'offline' });
+    assert.equal(store.note().account, undefined);
+  }
+  ms.fetch = real;
+  assert.equal((await setUp(t, { folder, ms }).session.getToken()).account, 'alice@example.com');
 });
 
 test('a damaged file of the sign-in means signed out, not broken', async (t) => {

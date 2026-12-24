@@ -1,6 +1,6 @@
 import * as z from 'zod/v4';
 import { REPO_URL } from '../config.js';
-import { COMPANY_LINK, REGISTRATIONS, SETUP_STEPS, TROUBLE_LINK } from '../auth/messages.js';
+import { COMPANY_LINK, OFFLINE, REGISTRATIONS, SETUP_STEPS, TROUBLE_LINK } from '../auth/messages.js';
 import { formatSize, lines, oneLine } from '../text.js';
 import { describeUpdate } from '../update.js';
 
@@ -37,7 +37,7 @@ export function describeSignIn(status) {
             PAGE_ERRORS
           );
     case 'offline':
-      return lines('Signed in: unknown', 'Microsoft 365 could not be reached. Check the internet connection and try again.');
+      return lines('Signed in: unknown', OFFLINE);
     default:
       return lines('Signed in: no', status.problem || 'Call begin_auth to start the Microsoft sign-in.');
   }

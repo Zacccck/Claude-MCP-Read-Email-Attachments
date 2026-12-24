@@ -58,12 +58,13 @@ const BY_NUMBER = {
 /** The AADSTS number of an error, if it has one. */
 export const errorNumber = (error) => /AADSTS(\d{5,7})/.exec(`${error?.errorMessage ?? ''} ${error?.message ?? ''}`)?.[1] ?? '';
 
-const OFFLINE = new Set(['network_error', 'no_network_connectivity', 'endpoints_resolution_error']);
-export const isOffline = (error) => OFFLINE.has(error?.errorCode);
+export const OFFLINE = 'Microsoft 365 could not be reached. Check the internet connection, or try again in a minute.';
+const NO_ANSWER = new Set(['network_error', 'no_network_connectivity', 'endpoints_resolution_error']);
+export const isOffline = (error) => NO_ANSWER.has(error?.errorCode);
 
 /** Why a sign-in did not work and what to do, as one sentence. Never the text of the error itself. */
 export function explainSignInError(error) {
-  if (isOffline(error)) return 'The sign-in page of Microsoft could not be reached. Check the internet connection and try again.';
+  if (isOffline(error)) return OFFLINE;
   const number = errorNumber(error);
   if (BY_NUMBER[number]) return `The sign-in did not work: ${BY_NUMBER[number]} (Microsoft calls this AADSTS${number}.)`;
   const code = String(error?.errorCode ?? '');
