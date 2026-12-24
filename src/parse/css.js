@@ -217,7 +217,7 @@ export function mediaApplies(query) {
 
 /** Rules of one style sheet. `applies` is null when it cannot be known whether a rule is in force. */
 function readRules(css) {
-  const text = withoutComments(String(css)).replace(/<!--|-->/g, ' ');
+  const text = withoutComments(String(css)).replaceAll('<!--', ' ').replaceAll('-->', ' ');
   const rules = [];
   const open = [{ kind: 'group', applies: true }];
   let from = 0;

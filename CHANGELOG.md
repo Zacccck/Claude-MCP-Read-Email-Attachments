@@ -1,5 +1,9 @@
 # What is new
 
+## Not published yet
+
+- A table cell with a backslash right before a vertical bar (`\|`) no longer falls apart into two cells.
+
 ## 0.3.0 – 2026-12-24
 
 **The largest update so far. If you use an older version, please install this one.**

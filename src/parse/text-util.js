@@ -63,7 +63,9 @@ function tableCell(value) {
     .map((line) => line.trim())
     .filter((line, index, all) => line || index === 0 || index === all.length - 1)
     .join(' <br> ')
-    .replace(/\|/g, '\\|')
+    // A bar gets a backslash in front, and backslashes that already stand there are doubled:
+    // otherwise two of them cancel each other out, and the bar splits the cell.
+    .replace(/\\+\|?|\|/g, (found) => (found.endsWith('|') ? found.slice(0, -1).repeat(2) + '\\|' : found))
     .replace(/\s+/g, ' ')
     .trim();
 }

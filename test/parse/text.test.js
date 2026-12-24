@@ -18,6 +18,22 @@ test('charset: byte-order mark, UTF-8, declared, windows-1252, GB18030 and Shift
   assert.match(decodeText(japanese).text, /^\u3053\u308c\u306f/);
 });
 
+test('html: a backslash before a bar does not split a cell, and other backslashes stay as they are', async () => {
+  const cells = ['a\\|b', 'C:\\Reports\\May', 'x|y', 'end\\'];
+  const html = `<table><tr><th>1</th><th>2</th><th>3</th><th>4</th></tr><tr>${cells.map((cell) => `<td>${cell}</td>`).join('')}</tr></table>`;
+  const row = (await parseBytes(Buffer.from(html), 'x.html')).text.split('\n')[2];
+  assert.equal(row, '| a\\\\\\|b | C:\\Reports\\May | x\\|y | end\\ |');
+  const long = `<table><tr><td>${'\\'.repeat(400_000)}</td><td>b</td></tr></table>`;
+  const started = Date.now();
+  await parseBytes(Buffer.from(long), 'x.html');
+  assert.ok(Date.now() - started < 5_000, 'a long run of backslashes takes too long');
+});
+
+test('html: hidden text stays out when its style sheet stands inside comment marks', async () => {
+  const html = '<style><!-- .x{display:none} --></style><p class="x">Not for the reader</p><p>Hello</p>';
+  assert.equal((await parseBytes(Buffer.from(html), 'x.html')).text, 'Hello');
+});
+
 test('text: declared charset, JSON pretty-printed, calendar lines unfolded, control characters dropped', async () => {
   assert.equal((await parseBytes(Buffer.from('caf\xe9', 'latin1'), 'x.txt', { contentType: 'text/plain; charset=iso-8859-1' })).text, 'caf\u00e9');
   assert.equal((await parseBytes(Buffer.from('{"a":[1,{"b":"c"}]}'), 'data.json')).text, '{\n  "a": [\n    1,\n    {\n      "b": "c"\n    }\n  ]\n}');
