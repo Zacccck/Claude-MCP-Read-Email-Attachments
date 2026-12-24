@@ -95,7 +95,7 @@ Rules for tests: only invented people, emails and files, at `example.com`. Never
    git tag v1.2.3 && git push origin v1.2.3
    ```
 
-   The tag starts the workflow *Release*. It builds the file again, stops if the fingerprint is not the one in `server.json`, signs its origin, and adds it to the draft.
+   Keep `notes.md` outside `build/`: every build empties that folder. The tag starts the workflow *Release*. It builds the file again, stops if the fingerprint is not the one in `server.json`, signs its origin, and adds it to the draft.
 5. Look at the draft, install the file in Claude Desktop once, and publish it: `gh release edit v1.2.3 --draft=false --latest`.
 
 No version without the file: the download link of the README points to the newest release.
@@ -105,7 +105,7 @@ No version without the file: the download link of the README points to the newes
 Once a month, about half an hour:
 
 - Answer open issues and pull requests, even if only with "not now".
-- Look at the [security alerts](https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments/security) and run `npm audit` and `npm outdated`. Update the packages, run the tests, and publish a small version if something changed for users.
+- Look at the [security alerts](https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments/security) (they come from Dependabot, code scanning and secret scanning, which are switched on in the settings of the repository) and run `npm audit` and `npm outdated`. Update the packages, run the tests, and publish a small version if something changed for users.
 - Look at whether the weekly checks are green. GitHub switches them off after 60 days without a commit.
 - Go through the setup once with the eyes of a new user: do the names on the pages of Microsoft and in Claude Desktop still match the guides?
 - [Glama](https://glama.ai/mcp/servers/Zacccck/Claude-MCP-Read-Email-Attachments) rates how well the project is cared for: answers to issues, commits in the last twelve weeks, the last release, alerts and checks. It looks again by itself after a push.
