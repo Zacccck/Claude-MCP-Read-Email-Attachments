@@ -1,4 +1,5 @@
 import { UserError } from '../errors.js';
+import { oneLine } from '../text.js';
 import { mailError } from './graph.js';
 
 // What this extension can do in a mailbox, in plain operations.
@@ -8,7 +9,10 @@ const SINGLE_FILE_LIMIT = 3 * MB; // Graph takes smaller files in one request, l
 const SINGLE_EMAIL_LIMIT = 2.5 * MB; // all files of an email that goes out in one request
 const SLICE_BYTES = 12 * 320 * 1024; // must stay below 4 MB
 const PAGE = 100;
-const MAX_PAGES = 5;
+const LIST_PAGES = 5;
+const SEARCH_PAGES = 10; // a search at Microsoft never finds more than 1,000 emails
+const FOLDER_REQUESTS = 100;
+const DAY = 24 * 60 * 60 * 1000;
 const LIST_FIELDS = 'id,subject,from,receivedDateTime,hasAttachments,isRead,isDraft,flag,bodyPreview';
 
 const FOLDERS = {
@@ -43,8 +47,12 @@ function cleanId(id) {
 }
 
 /** Plain words only, so nothing a person types can turn into search operators. */
-const searchWords = (value) =>
-  (String(value ?? '').normalize('NFC').toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}@._'-]*/gu) ?? []).slice(0, 12);
+function searchWords(value, field = '') {
+  const text = String(value ?? '').normalize('NFC').trim();
+  const words = text.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}@._'-]*/gu) ?? [];
+  if (text && !words.length) throw new UserError('no_words', `There is nothing to search for in "${oneLine(text, 60)}". Use words or numbers.`);
+  return words.slice(0, 12).map((word) => field + word);
+}
 
 const person = (recipient) => ({
   name: String(recipient?.emailAddress?.name ?? ''),
@@ -52,6 +60,13 @@ const person = (recipient) => ({
 });
 
 const recipients = (addresses) => addresses.map((address) => ({ emailAddress: { address } }));
+
+/** For an answer to everybody: whoever is in the draft already stays, and the people named now are added. */
+function withEverybody(draft, { to, cc, bcc }) {
+  const named = new Set([...to, ...cc, ...bcc].map((address) => address.toLowerCase()));
+  const staying = (list) => (list ?? []).filter((item) => !named.has(person(item).address.toLowerCase()));
+  return { toRecipients: [...staying(draft.toRecipients), ...recipients(to)], ccRecipients: [...staying(draft.ccRecipients), ...recipients(cc)] };
+}
 
 const kindOf = (attachment) => String(attachment?.['@odata.type'] ?? '').split('.').pop() || 'fileAttachment';
 
@@ -94,20 +109,44 @@ export function createMailbox(graph, owner = 'me') {
     const key = name.toLowerCase();
     if (!key || key === 'all' || key === 'messages') return `${root}/messages`;
     if (FOLDERS[key]) return `${root}/mailFolders/${FOLDERS[key]}/messages`;
-    if (/^[A-Za-z0-9_=+/-]{40,}$/.test(name)) return `${root}/mailFolders/${cleanId(name)}/messages`;
+    if (/^A[AQ][A-Za-z0-9_=+/-]{38,}$/.test(name)) return `${root}/mailFolders/${cleanId(name)}/messages`;
 
+    // Level by level: first the folders at the top, then the ones inside them, and so on.
+    // `way` is the name with the folders around it, like "Clients/2026".
     const fields = query({ $select: 'id,displayName,childFolderCount', $top: PAGE });
-    const names = [];
-    const queue = [`${root}/mailFolders?${fields}`];
-    for (let round = 0; round < 12 && queue.length; round += 1) {
-      const { value = [] } = (await graph.get(queue.shift())) ?? {};
-      for (const item of value) {
-        if (String(item.displayName).toLowerCase() === key) return `${root}/mailFolders/${cleanId(item.id)}/messages`;
-        names.push(item.displayName);
-        if (item.childFolderCount > 0) queue.push(`${root}/mailFolders/${cleanId(item.id)}/childFolders?${fields}`);
+    const seen = [];
+    let asked = 0;
+    let level = [{ path: `${root}/mailFolders?${fields}`, inside: '' }];
+    while (level.length && asked < FOLDER_REQUESTS) {
+      const found = [];
+      const next = [];
+      while (level.length && asked < FOLDER_REQUESTS) {
+        const some = level.splice(0, 4); // Microsoft answers four requests at the same time
+        asked += some.length;
+        const answers = await Promise.all(some.map(({ path }) => graph.get(path)));
+        for (const [index, data] of answers.entries()) {
+          const { inside } = some[index];
+          const more = graph.nextPath(data?.['@odata.nextLink']);
+          if (more) level.push({ path: more, inside });
+          for (const { id, displayName, childFolderCount } of data?.value ?? []) {
+            const way = inside + displayName;
+            seen.push(way);
+            if ([way, displayName].some((text) => text.toLowerCase() === key)) found.push({ id, way });
+            if (childFolderCount > 0) next.push({ path: `${root}/mailFolders/${cleanId(id)}/childFolders?${fields}`, inside: `${way}/` });
+          }
+        }
       }
+      const exact = found.filter(({ way }) => way.toLowerCase() === key);
+      const [first, second] = exact.length ? exact : found;
+      if (second) {
+        throw new UserError('two_folders', `There are ${found.length} folders with the name "${name}": ${found.map(({ way }) => way).join(', ')}. Use the whole name, for example "${first.way}".`);
+      }
+      if (first) return `${root}/mailFolders/${cleanId(first.id)}/messages`;
+      level.push(...next);
     }
-    throw new UserError('no_folder', `There is no folder with the name "${name}". Folders in this mailbox: ${names.slice(0, 40).join(', ')}.`);
+    const others = seen.length > 40 ? ` and ${seen.length - 40} more` : '';
+    const limit = level.length ? ' There are so many that not all were looked through.' : '';
+    throw new UserError('no_folder', `There is no folder with the name "${name}". Folders in this mailbox: ${seen.slice(0, 40).join(', ')}${others}.${limit}`);
   }
 
   async function attachments(messageId) {
@@ -162,65 +201,74 @@ export function createMailbox(graph, owner = 'me') {
      * the emails are looked through one by one. `keep` has the last word on each email.
      */
     async find({ folder, words, from, subject, fileName, withAttachments, unread, flagged, after, before, limit, keep = () => true }) {
-      const terms = [
-        ...searchWords(words),
-        ...searchWords(from).map((word) => `from:${word}`),
-        ...searchWords(subject).map((word) => `subject:${word}`),
-        ...searchWords(fileName).map((word) => `attachment:${word}`),
-      ];
+      const terms = [...searchWords(words), ...searchWords(from, 'from:'), ...searchWords(subject, 'subject:'), ...searchWords(fileName, 'attachment:')];
       const start = after ? startOfDay(after) : -Infinity;
       const end = before ? startOfDay(before, 1) : Infinity;
+      const place = await folderPath(folder);
 
-      const parameters = { $select: LIST_FIELDS, $top: PAGE };
+      const fits = (item) => {
+        const time = Date.parse(item.receivedDateTime ?? '');
+        if ((withAttachments && !item.hasAttachments) || (unread && item.isRead !== false)) return false;
+        return !(flagged && item.flag?.flagStatus !== 'flagged') && !(time < start || time >= end);
+      };
+
+      async function look(parameters, maxPages) {
+        const messages = [];
+        let looked = 0;
+        let path = `${place}?${query({ $select: LIST_FIELDS, $top: PAGE, ...parameters })}`;
+        for (let page = 0; page < maxPages && path && messages.length < limit; page += 1) {
+          const data = await graph.get(path);
+          const items = data?.value ?? [];
+          for (const item of items) {
+            looked += 1;
+            if (!fits(item)) continue;
+            const message = {
+              id: String(item.id),
+              subject: String(item.subject ?? ''),
+              from: person(item.from),
+              received: item.receivedDateTime,
+              hasAttachments: Boolean(item.hasAttachments),
+              isUnread: item.isRead === false,
+              isDraft: Boolean(item.isDraft),
+              isFlagged: item.flag?.flagStatus === 'flagged',
+              preview: String(item.bodyPreview ?? ''),
+            };
+            if (keep(message)) messages.push(message);
+            if (messages.length >= limit) break;
+          }
+          // Newest first, so everything after this page is too old. Results of a search are sorted
+          // by the time of sending, which is a little earlier.
+          const tooOld = Date.parse(items.at(-1)?.receivedDateTime ?? '') < start - DAY;
+          path = tooOld ? null : graph.nextPath(data?.['@odata.nextLink']);
+        }
+        return { messages, looked, more: Boolean(path) || messages.length >= limit || looked >= SEARCH_PAGES * PAGE };
+      }
+
       if (terms.length) {
-        // Graph does not combine $search with $filter or $orderby. The results come newest first.
+        // Graph does not combine $search with $filter or $orderby, so `fits` does the rest.
         if (withAttachments) terms.push('hasAttachments:true');
-        parameters.$search = `"${terms.join(' AND ')}"`;
-      } else {
-        const conditions = [
-          withAttachments && 'hasAttachments eq true',
-          unread && 'isRead eq false',
-          flagged && "flag/flagStatus eq 'flagged'",
-          Number.isFinite(end) && `receivedDateTime lt ${new Date(end).toISOString()}`,
-        ].filter(Boolean);
-        // Graph sorts a filtered list only when the date is the first thing in the filter.
-        if (conditions.length || after) {
-          conditions.unshift(`receivedDateTime ge ${new Date(Math.max(start, 0)).toISOString()}`);
-          parameters.$filter = conditions.join(' and ');
+        const search = (all) => look({ $search: `"${all.join(' AND ')}"` }, SEARCH_PAGES);
+        // Microsoft counts the days in another time zone, so there is one more on each side.
+        const day = (time) => new Date(time).toISOString().slice(0, 10);
+        const dates = [after && `received>=${day(start - DAY)}`, before && `received<=${day(end + DAY)}`].filter(Boolean);
+        if (dates.length) {
+          const result = await search([...terms, ...dates]).catch((error) => {
+            if (error.code !== 'rejected') throw error;
+          });
+          if (result?.messages.length) return result;
         }
-        parameters.$orderby = 'receivedDateTime desc';
+        return search(terms);
       }
 
-      const found = [];
-      let looked = 0;
-      let path = `${await folderPath(folder)}?${query(parameters)}`;
-      for (let page = 0; page < MAX_PAGES && path && found.length < limit; page += 1) {
-        const data = await graph.get(path);
-        const items = data?.value ?? [];
-        for (const item of items) {
-          looked += 1;
-          const time = Date.parse(item.receivedDateTime ?? '');
-          if ((withAttachments && !item.hasAttachments) || (unread && item.isRead !== false)) continue;
-          if ((flagged && item.flag?.flagStatus !== 'flagged') || time < start || time >= end) continue;
-          const message = {
-            id: String(item.id),
-            subject: String(item.subject ?? ''),
-            from: person(item.from),
-            received: item.receivedDateTime,
-            hasAttachments: Boolean(item.hasAttachments),
-            isUnread: item.isRead === false,
-            isDraft: Boolean(item.isDraft),
-            isFlagged: item.flag?.flagStatus === 'flagged',
-            preview: String(item.bodyPreview ?? ''),
-          };
-          if (!keep(message)) continue;
-          found.push(message);
-          if (found.length >= limit) break;
-        }
-        if (Date.parse(items.at(-1)?.receivedDateTime ?? '') < start) path = null;
-        else path = graph.nextPath(data?.['@odata.nextLink']);
-      }
-      return { messages: found, looked, more: Boolean(path) || found.length >= limit };
+      const conditions = [
+        withAttachments && 'hasAttachments eq true',
+        unread && 'isRead eq false',
+        flagged && "flag/flagStatus eq 'flagged'",
+        before && `receivedDateTime lt ${new Date(end).toISOString()}`,
+      ].filter(Boolean);
+      // Graph sorts a filtered list only when the date is the first thing in the filter.
+      if (conditions.length || after) conditions.unshift(`receivedDateTime ge ${new Date(Math.max(start, 0)).toISOString()}`);
+      return look({ $filter: conditions.join(' and '), $orderby: 'receivedDateTime desc' }, LIST_PAGES);
     },
 
     async message(messageId) {
@@ -283,7 +331,7 @@ export function createMailbox(graph, owner = 'me') {
       });
 
       if (send && inOneRequest) {
-        await graph.post(`${root}/sendMail`, { message: whole(), saveToSentItems: keepCopy }, { final: true, timeoutMs: 180_000 });
+        await graph.postFinal(`${root}/sendMail`, { message: whole(), saveToSentItems: keepCopy }, { timeoutMs: 180_000 });
         return { sent: true, to, cc, bcc, subject: subject ?? '' };
       }
       if (send && !keepCopy) {
@@ -291,17 +339,17 @@ export function createMailbox(graph, owner = 'me') {
       }
 
       let draft;
-      if (replyTo) {
-        draft = await graph.post(`${messagePath(replyTo)}/${replyAll ? 'createReplyAll' : 'createReply'}`, {});
-        const content = insertAtTop(String(draft.body?.content ?? ''), isHtml ? body : textToHtml(body));
-        draft = { ...draft, ...(await graph.patch(messagePath(draft.id), { ...fields, body: { contentType: 'HTML', content } })) };
-      } else {
-        draft = await graph.post(`${root}/messages`, whole(), { timeoutMs: 180_000 });
-      }
+      if (replyTo) draft = await graph.post(`${messagePath(replyTo)}/${replyAll ? 'createReplyAll' : 'createReply'}`, {});
+      else draft = await graph.post(`${root}/messages`, whole(), { timeoutMs: 180_000 });
       try {
+        if (replyTo) {
+          const content = insertAtTop(String(draft.body?.content ?? ''), isHtml ? body : textToHtml(body));
+          const changes = { ...fields, ...(replyAll ? withEverybody(draft, { to, cc, bcc }) : {}), body: { contentType: 'HTML', content } };
+          draft = { ...draft, ...(await graph.patch(messagePath(draft.id), changes)) };
+        }
         if (!inOneRequest) for (const file of files) await attach(draft.id, file);
       } catch (error) {
-        // An email without its files must not stay behind and be sent by mistake.
+        // An email without its text or its files must not stay behind and be sent by mistake.
         const removed = await graph.remove(messagePath(draft.id)).then(() => true, () => false);
         throw new UserError(error.code ?? 'rejected', `${error.message} Nothing was sent.${removed ? '' : ' An unfinished draft is still in the Drafts folder.'}`);
       }
@@ -318,7 +366,7 @@ export function createMailbox(graph, owner = 'me') {
       if (!send) return result;
       if (!result.to.length && !result.cc.length && !result.bcc.length) throw mailError('bad_recipient');
       try {
-        await graph.post(`${messagePath(draft.id)}/send`, undefined, { final: true });
+        await graph.postFinal(`${messagePath(draft.id)}/send`);
       } catch (error) {
         if (error.code === 'unsure') throw error;
         throw new UserError(error.code ?? 'rejected', `${error.message} It was not sent; the finished draft is in the Drafts folder.`);

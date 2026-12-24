@@ -1,4 +1,4 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { createFakeMicrosoft } from './fake-microsoft.js';
 import { fillSampleMailbox } from './sample-mailbox.js';
 
@@ -8,6 +8,14 @@ import { fillSampleMailbox } from './sample-mailbox.js';
 const ms = createFakeMicrosoft();
 await fillSampleMailbox(ms);
 ms.state.knowsOldTokens = true;
+
+const stuck = process.env.FAKE_STUCK_UPLOAD;
+if (stuck) {
+  // A large file never arrives. When the program ends, the drafts that are left are counted.
+  const never = (request, signal) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  ms.state.replies.push({ match: (request, url) => url.host === 'outlook.office.com' && !writeFileSync(stuck, 'on its way'), reply: never });
+  process.on('exit', () => writeFileSync(stuck, `${[...ms.boxes.alice.values()].filter((message) => message.isDraft).length} drafts`));
+}
 
 globalThis.fetch = async (input, init) => {
   const before = ms.sent.length;

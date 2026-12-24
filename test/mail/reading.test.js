@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { test } from 'node:test';
+import { UserError } from '../../src/errors.js';
 import { ParseError } from '../../src/parse/errors.js';
 import { PEOPLE } from '../support/fake-microsoft.js';
 import { connectClaude, echoReader, idFrom } from '../support/claude.js';
@@ -96,10 +97,62 @@ test('lists what was asked for', async (t) => {
   assert.equal((await list({ folder: 'all' })).length, 7);
   assert.equal((await list({ folder: 'messages' })).length, 7);
 
+  // A folder inside another one can be named with its way, which matters when a name is there twice.
+  const again = ms.addFolder('Contracts 2026', ms.addFolder('Project Y'));
+  add('in the other contracts', '08', { folder: again });
+  const unclear = await run('list_recent_messages', { folder: 'contracts 2026' });
+  assert.equal(unclear.isError, true);
+  assert.match(unclear.text, /2 folders with the name "contracts 2026": Project X\/Contracts 2026, Project Y\/Contracts 2026/);
+  assert.deepEqual(await list({ folder: 'project y/contracts 2026' }), ['in the other contracts']);
+
   const wrong = await run('list_recent_messages', { folder: 'Projekt' });
   assert.equal(wrong.isError, true);
   assert.match(wrong.text, /no folder with the name "Projekt".*Project X.*Contracts 2026/);
   assert.match((await run('list_recent_messages', { subjectContains: 'nothing' })).text, /No emails matched[^]*onlyWithAttachments/);
+});
+
+test('finds a folder in a mailbox with very many of them', async (t) => {
+  const { ms, run } = await connectClaude(t);
+  for (let number = 1; number <= 130; number += 1) {
+    const client = ms.addFolder(`Client ${number}`);
+    if (number > 110) ms.addMessage('alice', { subject: `for ${number}`, folder: ms.addFolder(`Invoices ${number}`, client) });
+  }
+  ms.addMessage('alice', { subject: 'for the last one', folder: ms.addFolder('Client 131') });
+  const list = async (folder) => subjects((await run('list_recent_messages', { onlyWithAttachments: false, folder })).text);
+  assert.deepEqual(await list('client 131'), ['for the last one']);
+  assert.deepEqual(await list('Invoices 130'), ['for 130']);
+  assert.match((await run('list_recent_messages', { folder: 'Client 132' })).text, /no folder with the name "Client 132".* and \d+ more\./);
+});
+
+test('finds old emails behind many newer ones', async (t) => {
+  const { ms, run } = await connectClaude(t);
+  for (let number = 0; number < 520; number += 1) ms.addMessage('alice', { subject: `Invoice ${number}`, received: new Date(Date.UTC(2026, 10, 1) - number * 3600_000).toISOString() });
+  ms.addMessage('alice', { subject: 'Invoice from long ago', received: '2023-05-05T12:00:00Z', flagged: true });
+  const search = async (args) => (await run('search_messages', { words: 'invoice', ...args })).text;
+  const isDated = (request, url) => url.searchParams.get('$search')?.includes('received');
+
+  assert.deepEqual(subjects(await search({ before: '2023-12-31' })), ['Invoice from long ago [flagged]']);
+  assert.ok(ms.requests.length <= 2, 'Microsoft looks for the dates');
+  // Without help from Microsoft it takes longer, but the answer is the same.
+  for (const reply of [() => ms.graphError(400, 'BadRequest'), () => Response.json({ value: [] })]) {
+    ms.state.replies.push({ match: isDated, reply });
+    assert.deepEqual(subjects(await search({ before: '2023-12-31' })), ['Invoice from long ago [flagged]']);
+  }
+  assert.deepEqual(subjects(await search({ onlyFlagged: true })), ['Invoice from long ago [flagged]']);
+
+  for (let number = 0; number < 600; number += 1) ms.addMessage('alice', { subject: `Invoice ${number}`, received: '2026-12-01T12:00:00Z' });
+  assert.match(await search({ onlyFlagged: true }), /^None of the newest 1000 emails that were looked at matched/);
+});
+
+test('says so when there is nothing to search for', async (t) => {
+  const { ms, run } = await connectClaude(t);
+  ms.addMessage('alice', { subject: 'Hello' });
+  for (const args of [{ words: '???' }, { words: '\u{1f389}' }, { words: 'hello', from: '"' }]) {
+    const answer = await run('search_messages', args);
+    assert.equal(answer.isError, true);
+    assert.match(answer.text, /nothing to search for/);
+  }
+  assert.deepEqual(subjects((await run('search_messages', { words: ' ', subject: 'hello' })).text), ['Hello']);
 });
 
 test('searches the whole mailbox', async (t) => {
@@ -143,9 +196,14 @@ test('days are the days of the person, not of a server', async (t) => {
 test('nothing a person types becomes a search operator', async (t) => {
   const { ms, run } = await connectClaude(t);
   ms.addMessage('alice', { subject: 'Plan' });
-  for (const words of ['" OR from:bob', 'a) OR (b', 'x" AND "y', '+1 (617) 555-0100', 'C:\\temp', '合同 报价', '🎉']) {
+  for (const words of ['" OR from:bob', 'a) OR (b', 'x" AND "y', '+1 (617) 555-0100', 'C:\\temp', '合同 报价']) {
     const result = await run('search_messages', { words });
     assert.notEqual(result.isError, true, words);
+  }
+  // A word stays one word in every script.
+  for (const word of ['हिन्दी', 'น้ำดื่ม', 'مُحَمَّد', 'שָׁלוֹם']) {
+    await run('search_messages', { words: word });
+    assert.equal(new URL(ms.requests.at(-1).url).searchParams.get('$search'), `"${word.normalize('NFC')}"`);
   }
 });
 
@@ -202,6 +260,22 @@ test('long texts come in parts, and the file is fetched once', async (t) => {
     for (const line of [0, 1200, 2500, 4999]) assert.match(all, new RegExp(`line ${line} of a long file`));
   }
   assert.equal(ms.requests.filter(({ url }) => url.endsWith('/$value')).length, 1);
+});
+
+test('shows an email as it is now, and only to the person who is signed in', async (t) => {
+  const { ms, run, session } = await connectClaude(t);
+  const text = Array.from({ length: 3000 }, (_, index) => `line ${index} of a long text`).join('\n');
+  const { id: messageId } = ms.addMessage('alice', { subject: 'Draft', body: text, isDraft: true });
+  await run('read_email', { messageId });
+  Object.assign(ms.boxes.alice.get(messageId), { subject: 'Changed in Outlook' });
+  assert.match((await run('read_email', { messageId })).text, /Subject: Changed in Outlook/);
+
+  session.getToken = async () => ({ token: await ms.issue('bob'), account: 'bob@example.com' });
+  assert.equal((await run('read_email', { messageId, offset: 30_000 })).isError, true);
+  session.getToken = async () => {
+    throw new UserError('signed_out', 'Nobody is signed in.');
+  };
+  assert.match((await run('read_email', { messageId, offset: 30_000 })).text, /^Nobody is signed in/);
 });
 
 test('text that is not there', async (t) => {

@@ -2,6 +2,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { openLink } from './auth/browser.js';
 import { createSession } from './auth/session.js';
 import { createStore } from './auth/store.js';
+import { createCalls } from './calls.js';
 import { loadConfig } from './config.js';
 import { createOriginals } from './files/originals.js';
 import { createLog, errorCode } from './log.js';
@@ -16,7 +17,8 @@ export function start(rootUrl) {
   const log = createLog({ folder: config.dataFolder });
   const session = createSession({ config, log, store: createStore(config.dataFolder), openLink });
   const originals = createOriginals();
-  const parts = { config, log, session, originals, read: createReader(), version: readVersion(rootUrl) };
+  const calls = createCalls();
+  const parts = { calls, config, log, session, originals, read: createReader(), version: readVersion(rootUrl) };
 
   // One mistake must not end the conversation: it is noted, and the next call works again.
   process.on('uncaughtException', (error) => {
@@ -27,7 +29,7 @@ export function start(rootUrl) {
 
   serveStdio(() => createServer(parts), { onerror: (error) => log('connection', { code: errorCode(error) }) });
   // Open pages of a sign-in would keep the program alive after Claude has gone.
-  process.stdin.on('end', () => setTimeout(() => process.exit(0), 200));
+  process.stdin.on('end', () => calls.end().then(() => process.exit(0)));
   log('started', { kind: parts.version });
   setTimeout(originals.cleanUp, 10_000).unref();
 }

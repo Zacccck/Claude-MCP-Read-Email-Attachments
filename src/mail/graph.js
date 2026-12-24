@@ -85,7 +85,7 @@ const plainFetch = (...args) => globalThis.fetch(...args);
 
 /** @param {{ getToken: (how?: { renew?: boolean }) => Promise<{ token: string }>, signal?: AbortSignal }} settings */
 export function createGraph({ getToken, signal, fetchImpl = plainFetch }) {
-  async function call(method, path, { body, headers = {}, timeoutMs = 60_000, final = false } = {}) {
+  async function call(method, path, { body, headers = {}, timeoutMs = 60_000, final = false, evenIfCancelled = false } = {}) {
     let { token } = await getToken();
     // Each remedy is tried once.
     const tried = { renew: false, wait: false, otherIds: false };
@@ -103,7 +103,7 @@ export function createGraph({ getToken, signal, fetchImpl = plainFetch }) {
             ...headers,
           },
           body: body === undefined ? undefined : JSON.stringify(body),
-          signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : [])]),
+          signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal && !evenIfCancelled ? [signal] : [])]),
         });
       } catch {
         if (final) throw mailError('unsure');
@@ -133,8 +133,17 @@ export function createGraph({ getToken, signal, fetchImpl = plainFetch }) {
     }
   }
 
+  /** The whole answer. It can still break off in the middle. */
+  const readAll = async (response, maxBytes) => {
+    try {
+      return await readLimited(response, maxBytes);
+    } catch (error) {
+      throw error instanceof UserError ? error : mailError(signal?.aborted ? 'aborted' : 'unavailable');
+    }
+  };
+
   const parse = async (response) => {
-    const text = (await readLimited(response, JSON_LIMIT)).toString('utf8');
+    const text = (await readAll(response, JSON_LIMIT)).toString('utf8');
     if (!text) return null;
     try {
       return JSON.parse(text);
@@ -150,7 +159,13 @@ export function createGraph({ getToken, signal, fetchImpl = plainFetch }) {
     get: async (path, options) => parse(await call('GET', path, options)),
     post: async (path, body, options) => parse(await call('POST', path, { body, ...options })),
     patch: async (path, body, options) => parse(await call('PATCH', path, { body, ...options })),
-    remove: async (path) => void (await call('DELETE', path)),
+    /** For sending. Once Microsoft has accepted the email, nothing that comes after may look like a failure. */
+    async postFinal(path, body, options) {
+      const response = await call('POST', path, { body, ...options, final: true });
+      await response.body?.cancel().catch(() => {});
+    },
+    /** For cleaning up, so it also works after the person has pressed Stop. */
+    remove: async (path) => void (await call('DELETE', path, { evenIfCancelled: true, timeoutMs: 20_000 })),
 
     async download(path, maxBytes) {
       const response = await call('GET', path, { headers: { accept: '*/*' }, timeoutMs: 180_000 });
@@ -158,11 +173,7 @@ export function createGraph({ getToken, signal, fetchImpl = plainFetch }) {
         await response.body?.cancel().catch(() => {});
         throw mailError('too_large');
       }
-      try {
-        return await readLimited(response, maxBytes);
-      } catch (error) {
-        throw error instanceof UserError ? error : mailError(signal?.aborted ? 'aborted' : 'unavailable');
-      }
+      return readAll(response, maxBytes);
     },
 
     /** Sends one slice of a large file. The address itself is the permission, so no token goes there. */

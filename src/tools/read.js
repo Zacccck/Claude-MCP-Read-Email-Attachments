@@ -22,7 +22,7 @@ export const MAILBOX = z
 const MESSAGE_ID = z.string().min(1).max(1100).describe('Message ID exactly as listed by list_recent_messages or search_messages');
 const OFFSET = z.number().int().min(0).default(0).describe('Where to go on in a long text: the number named at the end of the answer before');
 
-const FOLDER = 'inbox, sent, drafts, archive, deleted, junk, "all" for the whole mailbox, or the name of a folder the person made';
+const FOLDER = 'inbox, sent, drafts, archive, deleted, junk, "all" for the whole mailbox, or the name of a folder the person made, for example Clients or Clients/2026';
 
 /** Chinese, Japanese and Korean take about three times as much room, so the pieces are shorter. */
 const roomFor = (text) => ((text.slice(0, 3000).match(/[\u2e80-\u9fff\uac00-\ud7af]/g) ?? []).length > 600 ? DEFAULT_CHARS / 3 : DEFAULT_CHARS);
@@ -51,10 +51,14 @@ const describeAttachment = (item, index) =>
 const answersElsewhere = ({ from, replyTo }) => replyTo.some((item) => item.address && item.address.toLowerCase() !== from.address.toLowerCase());
 
 export function addReadTools(tool, { read, originals }) {
-  /** The last results, so that going on in a long file does not fetch and read it again. */
+  /**
+   * The last results, so that going on in a long text does not fetch and read it again. A new
+   * look from the beginning is always fresh, and nobody gets what another account has read.
+   */
   const kept = new Map();
-  async function once(key, work) {
-    const result = kept.get(key) ?? (await work());
+  async function once(parts, { offset, account }, work) {
+    const key = JSON.stringify([await account(), ...parts]);
+    const result = (offset > 0 && kept.get(key)) || (await work());
     kept.delete(key);
     kept.set(key, result);
     if (kept.size > KEPT_RESULTS) kept.delete(kept.keys().next().value);
@@ -65,7 +69,7 @@ export function addReadTools(tool, { read, originals }) {
     messages.length
       ? lines(asForeignContent('emails in the mailbox', messages.map(describeMessage).join('\n\n')), more && `There may be more. ${hint}`)
       : lines(
-          `No emails matched (${looked} looked at). ${hint}`,
+          more ? `None of the newest ${looked} emails that were looked at matched, and there are older ones. ${hint}` : `No emails matched (${looked} looked at). ${hint}`,
           withAttachments && 'Only emails with attachments were looked for. Pictures inside the text do not count; set onlyWithAttachments to false to include all emails.'
         );
 
@@ -150,8 +154,8 @@ export function addReadTools(tool, { read, originals }) {
       annotations: { title: 'Read an email', ...READ_ONLY },
       inputSchema: z.object({ messageId: MESSAGE_ID, offset: OFFSET, mailbox: MAILBOX }),
     },
-    async ({ messageId, offset, mailbox: owner }, { mailbox, signal, note }) => {
-      const { message, text, notes } = await once(`email ${owner} ${messageId}`, async () => {
+    async ({ messageId, offset, mailbox: owner }, { mailbox, account, signal, note }) => {
+      const { message, text, notes } = await once(['email', owner, messageId], { offset, account }, async () => {
         const message = await mailbox(owner).message(messageId);
         if (!message.isHtml || !message.body) return { message, text: message.body, notes: [] };
         // The page a stranger wrote is as foreign as any attachment, so the same reader opens it.
@@ -224,10 +228,10 @@ export function addReadTools(tool, { read, originals }) {
         mailbox: MAILBOX,
       }),
     },
-    async (args, { mailbox, signal, note }) => {
+    async (args, { mailbox, account, signal, note }) => {
       const options = { path: args.path, pages: args.pages, password: args.password, view: args.view };
-      const key = ['file', args.mailbox, args.messageId, args.attachmentId, JSON.stringify(options)].join(' ');
-      const { file, original, result } = await once(key, async () => {
+      const parts = ['file', args.mailbox, args.messageId, args.attachmentId, options];
+      const { file, original, result } = await once(parts, { offset: args.offset, account }, async () => {
         const file = await mailbox(args.mailbox).download(args.messageId, args.attachmentId, MAX_DOWNLOAD);
         const original = originals.keep(file);
         const facts = { name: file.name, size: file.bytes.length };

@@ -190,6 +190,12 @@ export function createFakeMicrosoft({ now = Date.now } = {}) {
       const inner = /^"(.+)"$/.exec(search)?.[1];
       if (!inner || /["()]/.test(inner)) return graphError(400, 'BadSearch');
       for (const term of inner.split(' AND ')) {
+        const [, side, day] = /^received(>=|<=)(\d{4}-\d\d-\d\d)$/.exec(term) ?? [];
+        if (day) {
+          // Whole days, counted in UTC
+          items = items.filter(({ receivedDateTime }) => (side === '>=' ? receivedDateTime.slice(0, 10) >= day : receivedDateTime.slice(0, 10) <= day));
+          continue;
+        }
         const [, property = '', word] = /^(?:(from|subject|attachment|hasAttachments):)?([^\s:]+)$/.exec(term) ?? [];
         if (!word) return graphError(400, 'BadSearch');
         items = items.filter((message) => {
@@ -219,19 +225,26 @@ export function createFakeMicrosoft({ now = Date.now } = {}) {
       items = items.filter(test);
     }
     items.sort((a, b) => b.receivedDateTime.localeCompare(a.receivedDateTime));
-    const top = Number(query.get('$top') ?? 10);
-    const skip = Number(query.get('$skip') ?? 0);
-    const rest = [...query].filter(([name]) => name !== '$skip').map(([name, value]) => `${name}=${encodeURIComponent(value)}`);
-    const next = `${url.origin}${url.pathname}?${rest.join('&')}&$skip=${skip + top}`;
-    return json({ value: items.slice(skip, skip + top).map(shown), ...(skip + top < items.length ? { '@odata.nextLink': next } : {}) });
+    if (search) items = items.slice(0, 1000); // more is never found
+    return onePage(url, items.map(shown));
   }
 
-  const listFolders = (parent) =>
-    json({
-      value: folders
+  /** The part of a list that was asked for, with the link to the next one. */
+  function onePage(url, items) {
+    const top = Number(url.searchParams.get('$top') ?? 10);
+    const skip = Number(url.searchParams.get('$skip') ?? 0);
+    const rest = [...url.searchParams].filter(([name]) => name !== '$skip').map(([name, value]) => `${name}=${encodeURIComponent(value)}`);
+    const next = `${url.origin}${url.pathname}?${rest.join('&')}&$skip=${skip + top}`;
+    return json({ value: items.slice(skip, skip + top), ...(skip + top < items.length ? { '@odata.nextLink': next } : {}) });
+  }
+
+  const listFolders = (url, parent) =>
+    onePage(
+      url,
+      folders
         .filter((folder) => folder.parent === parent)
-        .map(({ id, displayName }) => ({ id, displayName, childFolderCount: folders.filter((folder) => folder.parent === id).length })),
-    });
+        .map(({ id, displayName }) => ({ id, displayName, childFolderCount: folders.filter((folder) => folder.parent === id).length }))
+    );
 
   function newMessage(user, body, extra = {}) {
     const people = (list) => (list ?? []).map(({ emailAddress }) => ({ name: emailAddress.name ?? '', address: emailAddress.address }));
@@ -271,9 +284,9 @@ export function createFakeMicrosoft({ now = Date.now } = {}) {
     const box = boxes[owner];
 
     if (path[1] === 'mailFolders') {
-      if (!path[2]) return listFolders(undefined);
+      if (!path[2]) return listFolders(url, undefined);
       if (!folders.some((folder) => folder.id === path[2])) return graphError(404, 'ErrorItemNotFound');
-      if (path[3] === 'childFolders') return listFolders(path[2]);
+      if (path[3] === 'childFolders') return listFolders(url, path[2]);
       return listMessages(box, url, path[2]);
     }
     if (path[1] === 'sendMail') {
@@ -359,11 +372,12 @@ export function createFakeMicrosoft({ now = Date.now } = {}) {
   }
 
   async function handle(input, init) {
+    init?.signal?.throwIfAborted(); // the real fetch does not even start then
     const request = new Request(input, { ...init, ...(init?.body ? { duplex: 'half' } : {}) });
     const url = new URL(request.url);
     requests.push({ method: request.method, url: url.href, authorization: request.headers.get('authorization') });
     const special = state.replies.findIndex(({ match }) => match(request, url));
-    if (special >= 0) return state.replies.splice(special, 1)[0].reply(request);
+    if (special >= 0) return state.replies.splice(special, 1)[0].reply(request, init?.signal);
     if (url.origin === LOGIN) {
       const form = new URLSearchParams(await request.text());
       if (url.pathname.endsWith('/oauth2/v2.0/devicecode')) return deviceCode(form);

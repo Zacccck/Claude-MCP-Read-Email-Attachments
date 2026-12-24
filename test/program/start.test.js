@@ -107,6 +107,22 @@ test('the whole way: sign in with the browser', async (t) => {
   assert.match((await run('list_recent_messages')).text, /Offer for next quarter/);
 });
 
+test('leaves no half-finished draft when Claude is closed in the middle', async (t) => {
+  const folder = temporaryFolder(t);
+  const stuck = join(folder, 'upload.txt');
+  const { run, client } = await start(t, { folder, env: { FAKE_STUCK_UPLOAD: stuck } });
+  await run('begin_auth', { method: 'code' });
+  await run('auth_status');
+  writeFileSync(join(folder, 'large.bin'), Buffer.alloc(8 * 1024 * 1024));
+  const sending = run('send_outlook_email', { to: 'bob@example.com', subject: 'Big', attachments: [join(folder, 'large.bin')], send_now: true });
+  const cut = assert.rejects(sending);
+  for (let waited = 0; waited < 100 && !existsSync(stuck); waited += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(readFileSync(stuck, 'utf8'), 'on its way');
+  await client.close();
+  await cut;
+  assert.equal(readFileSync(stuck, 'utf8'), '0 drafts');
+});
+
 test('ends when Claude goes away, also in the middle of a sign-in', async (t) => {
   const folder = temporaryFolder(t);
   const child = spawn(process.execPath, ['--import', fakeInternet, program], { env: environment(folder), stdio: ['pipe', 'pipe', 'pipe'] });
