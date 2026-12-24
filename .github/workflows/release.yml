@@ -33,7 +33,7 @@ jobs:
         run: npm run build -- --verify
       - name: Try the packed program
         run: |
-          unzip -q build/outlook-attachments.mcpb -d "$RUNNER_TEMP/Claude Extensions"
+          node scripts/unpack.js build/outlook-attachments.mcpb "$RUNNER_TEMP/Claude Extensions"
           OUTLOOK_ATTACHMENTS_PROGRAM="$RUNNER_TEMP/Claude Extensions/server.mjs" node --test --test-force-exit test/program/start.test.js test/read/formats.test.js
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

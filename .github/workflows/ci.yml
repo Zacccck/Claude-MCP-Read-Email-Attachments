@@ -87,7 +87,7 @@ jobs:
           name: outlook-attachments
           path: download
       - name: Unpack it into another folder
-        run: unzip -q download/outlook-attachments.mcpb -d "$UNPACKED"
+        run: node scripts/unpack.js download/outlook-attachments.mcpb "$UNPACKED"
       - name: The same tests with the packed program
         run: OUTLOOK_ATTACHMENTS_PROGRAM="$UNPACKED/server.mjs" node --test --test-force-exit test/program/start.test.js test/read/formats.test.js
       - name: Inside Electron, as Claude Desktop runs it

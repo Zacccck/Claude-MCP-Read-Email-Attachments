@@ -71,7 +71,7 @@ npm run build     # makes the file for Claude Desktop
 The packed file goes through the same tests. Unpack it outside this folder, otherwise it finds missing packages here:
 
 ```bash
-unzip build/outlook-attachments.mcpb -d "/tmp/Claude Extensions"
+node scripts/unpack.js build/outlook-attachments.mcpb "/tmp/Claude Extensions"
 OUTLOOK_ATTACHMENTS_PROGRAM="/tmp/Claude Extensions/server.mjs" node --test --test-force-exit test/program/start.test.js test/read/formats.test.js
 npx electron@45 test/claude-app.cjs "/tmp/Claude Extensions/server.mjs"   # the way Claude Desktop runs it
 ```
