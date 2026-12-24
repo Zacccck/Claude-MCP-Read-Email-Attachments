@@ -6,8 +6,8 @@
 
 ### Easier to install
 
-- One file for Mac and Windows: download, double-click, done. Before, you needed Node.js, a terminal and nine steps.
-- The settings can stay empty. Write *Connect my Outlook*, and Claude leads you through the setup, including the app ID from Microsoft.
+- One file for Mac and Windows: download it, double-click it, and Claude helps you with the rest. Before, you needed Node.js, a terminal and nine steps.
+- The settings can stay as they are. Write *Connect my Outlook*, and Claude leads you through the setup, including the app ID from Microsoft. If your IT department sends you the IDs, paste them into the chat.
 - The sign-in opens in the browser and needs no code. Signing in with a code still works.
 - Mistakes are explained in plain words, with what to do next, including the AADSTS numbers of Microsoft.
 - Guides for [getting the app ID](docs/get-your-id.md), [company accounts](docs/company-accounts.md) and [problems](docs/troubleshooting.md).
@@ -28,16 +28,16 @@
 - Reads `.eml`, `.rtf`, `.odt`, `.ods`, `.odp`, `.heic`, `.tar`, `.gz` and other archives; charts, comments, footnotes and speaker notes; files with a password (PDF and archives); certain pages of a PDF.
 - `list_recent_messages` can show other folders and only unread emails.
 - **Reading only**: a setting that takes away writing and sending.
-- The extension can tell whether a newer version exists, when you ask.
+- The extension can tell whether a newer version exists, and which steps went wrong lately, when you ask.
 
 ### Safer
 
 - 24 known weaknesses in the building blocks are gone (2 critical, 17 high). There are none left at the time of this release.
-- Files in hidden folders, passwords and keys can no longer be attached to an email.
+- Files from hidden folders, and from the places where programs keep passwords and keys, are no longer attached to an email.
 - The log no longer contains addresses, codes or links, and it stays small. The old log is deleted.
 - Attachments that were opened are deleted after a day. Before, they stayed in the temporary folder.
 - Files are read in a separate thread with limits, so that a broken or malicious file cannot stop the extension.
-- Text from emails and files is marked as foreign, so that Claude does not take orders from it.
+- Text from emails and files is marked as foreign, which makes it harder to give orders to Claude that way.
 
 ### When you update
 

@@ -1,12 +1,18 @@
 # Company accounts
 
-In many companies, only the IT department may connect a program to the mailbox. You notice it when the page of Microsoft says **Need admin approval**, or when you cannot open **App registrations**.
+In most companies, only the IT department may connect a program to the mailbox. You notice it when the page of Microsoft says **Need admin approval** or **Approval required**, or when you cannot open **App registrations**.
+
+You have no IT department, because you set up Microsoft 365 for your company yourself? Then you are the administrator: [do the steps](get-your-id.md#the-steps) with the account you used for the setup.
 
 ## What to send to your IT department
 
+Fill in or delete the parts in [brackets].
+
 > Hello,
 >
-> I would like to use an extension for Claude that reads the attachments of my own Outlook emails and saves drafts with files. It runs on my computer; there is no server of the maker in between. It needs an app registration in our Microsoft Entra ID with delegated permissions, so it can open only what I can open myself.
+> I would like to use an extension for Claude. It reads the attachments of my own Outlook emails and writes emails with files, as a draft or sent when I say so. It runs on my computer, and its maker gets no data. What Claude reads goes to Anthropic, the company behind Claude, like everything I type there. I use Claude with [our company plan / a private account].
+>
+> It needs an app registration in our Microsoft Entra ID with delegated permissions, so it can open only what I can open myself. [I have already made one. Its Application (client) ID is … . It still needs the permissions from the page below and your approval.]
 >
 > What exactly is needed, and what the extension does with the data, is described here:
 > https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments/blob/main/docs/company-accounts.md
@@ -15,7 +21,9 @@ In many companies, only the IT department may connect a program to the mailbox. 
 >
 > Thank you!
 
-When you get the two IDs, open the settings of the extension in Claude. Put the first into **App ID from Microsoft** and the second into **Tenant**, save, and write to Claude: `Connect my Outlook`.
+When you get the two IDs, start a new chat in Claude and write:
+
+> My app ID is … and the tenant ID is … . Connect my Outlook.
 
 ---
 
@@ -23,7 +31,16 @@ When you get the two IDs, open the settings of the extension in Claude. Put the 
 
 ### What it is
 
-An [open-source](https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments) extension for Claude Desktop (an MCP server in one `.mcpb` file). It runs as a program on the computer of the user, with the rights of the user, and talks to `login.microsoftonline.com` and `graph.microsoft.com` directly. The maker runs no server and gets no data. What Claude reads becomes part of the chat, so it is handled like everything else your users type into Claude, under your agreement with Anthropic.
+An [open-source](https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments) extension for Claude Desktop (an MCP server in one `.mcpb` file). It runs as a program on the computer of the user, with the rights of the user. It talks directly to `login.microsoftonline.com`, `graph.microsoft.com` and, for files over 3 MB that are sent, `outlook.office.com`. Only when somebody asks for a newer version, it also asks `api.github.com`. The maker runs no server and gets no data.
+
+What Claude reads is sent to Anthropic as part of the chat. With a Team or Enterprise plan, your agreement with Anthropic applies. With a private Claude account, only Anthropic's terms for private customers apply, so ask which one it is.
+
+### Before you decide
+
+- **Who makes it:** one person, in spare time. There is no support contract. Security reports get an answer within two weeks.
+- **Updates:** Claude does not update extensions that were installed from a file. Somebody has to install each new version.
+- **The main risk:** an email can contain text that tries to give orders to Claude. Such text is marked as foreign, and emails are saved as drafts unless the user says otherwise, but no protection is perfect. *Reading only* takes writing and sending away.
+- **`Mail.ReadWrite`** would also allow changing and deleting emails. The extension uses it only for its own drafts; there is no tool that deletes, moves or changes anything else.
 
 ### The app registration
 
@@ -50,16 +67,16 @@ Add them under *API permissions* and press **Grant admin consent**. The sign-in 
 
 - **Who may use it:** *Enterprise applications* → the app → *Properties* → *Assignment required* = *Yes*, then add people under *Users and groups*.
 - **Reading only:** leave out `Mail.ReadWrite` and `Mail.Send`, and have users switch on **Reading only** in the settings of the extension. Then nothing can be written or sent, whatever is asked for in a chat.
-- **Which files can leave:** the setting **Folders for files you send** limits attachments to certain folders. Hidden folders, password stores and keys are always refused.
+- **Which files can leave:** the setting **Folders for files you send** limits attachments to certain folders. Hidden folders, and the places where programs keep passwords and keys, are refused in any case.
 - **Conditional Access** works as for any other app. A policy that blocks device code flow does no harm: the browser is the normal way to sign in.
 - **Shared mailboxes** cannot be opened with these permissions. If your users need them, add `Mail.Read.Shared` (and `Mail.ReadWrite.Shared`, `Mail.Send.Shared` for drafts and sending) and grant consent. The user also needs the right to the mailbox itself.
-- **In Claude:** owners of a Team or Enterprise plan decide which extensions members can install, and can [upload this one for their team](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop).
+- **In Claude:** owners of a Team or Enterprise plan decide which extensions members can install, can [upload this one for their team](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop), and can keep [a list of allowed extensions](https://support.claude.com/en/articles/12592343-enabling-and-using-the-desktop-extension-allowlist).
 
 ### What stays on the computer
 
 | What | Where |
 |---|---|
-| Refresh token and access token, readable only by the user | `~/.m365-attachment-reader-mcp-local` on a Mac, `%LOCALAPPDATA%\m365-attachment-reader-mcp-local` on Windows |
+| Refresh token and access token, readable only by the user | `~/.m365-attachment-reader-mcp-local` on a Mac, `%LOCALAPPDATA%\m365-attachment-reader-mcp-local` on Windows. Windows may keep the folder of the Claude app under `%LOCALAPPDATA%\Packages\Claude_…\LocalCache\Local` instead. |
 | A log with the names of the tools used and error codes; no addresses, subjects or file names | the same folder, `log.txt` |
 | Attachments that were read, for one day | the temporary folder of the user |
 

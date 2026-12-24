@@ -35,24 +35,29 @@ and sends emails with files from your computer.
 
 You need the [Claude app](https://claude.com/download) for Mac or Windows, and a mailbox at Microsoft 365 or Outlook.com.
 
+| Your mailbox | Before you start |
+|---|---|
+| **At work or school** | Usually the IT department has to approve this first. [Send them this text](docs/company-accounts.md). |
+| **Personal** (outlook.com, hotmail.com, live.com) | Microsoft first wants you to open a free Azure account, with your phone number and a payment card. [Why, and how](docs/get-your-id.md#before-you-start-which-account-do-you-have). |
+
+<sub>You only want to find emails and read ordinary attachments? [The connector that Claude already has](#do-you-need-it) is less work.</sub>
+
 1. **[Download the file](https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments/releases/latest/download/outlook-attachments.mcpb)** `outlook-attachments.mcpb`.
-2. **Double-click it.** Claude opens and shows *M365 Outlook Attachments (Read & Send)*. Press **Install**. If a form with settings appears, leave it as it is and save it.
-   <br><sub>Nothing opens? In Claude, go to **Settings → Desktop app → Extensions** (in older versions **Settings → Extensions**) and drag the file into that window.</sub>
+2. **Double-click it** and press **Install**. Claude warns you that an extension can use everything on your computer. That is true for every extension that comes from a file, also for this one: install it only if you trust it. If a form with settings appears, leave it as it is and save it.
+   <br><sub>Nothing opens? In Claude, go to **Settings → Desktop app**, press **Manage** next to *Extensions* (older versions: **Settings → Extensions**), and drag the file into that window.</sub>
 3. **Start a new chat and write: `Connect my Outlook`**
-   <br><sub>The first time, Microsoft asks for an "app ID". That takes about five minutes, and Claude leads you through it step by step. The same steps with more help: **[Get your app ID](docs/get-your-id.md)**.</sub>
+   <br><sub>The first time, Microsoft asks for an "app ID". Claude leads you through it step by step; it takes about five minutes. The same steps with more help: **[Get your app ID](docs/get-your-id.md)**.</sub>
 4. **Sign in** on the page of Microsoft that opens, and accept.
 
 That is all. Try: *Show me my latest emails with attachments.*
 
-**At work?** Many companies let only their IT department connect programs to the mailbox. [Here is a text you can send them](docs/company-accounts.md).
 **Something does not work?** [Look here](docs/troubleshooting.md).
 **You use Claude Code or another program?** [Other ways to install](docs/other-ways-to-install.md).
-
-Claude shows a warning before it installs any extension that comes from a file, because an extension can use everything on your computer. This is true here as well. The whole source is on this page, the file is built from it [in public](https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments/actions/workflows/release.yml), and you can [check that yourself](docs/other-ways-to-install.md#check-the-file).
+**Can you trust the file?** Everybody can read the program on this page, and GitHub makes the file from exactly this text. You can [check that yourself](docs/other-ways-to-install.md#check-the-file).
 
 ## Do you need it?
 
-Claude has [a Microsoft 365 connector of its own](https://support.claude.com/en/articles/15183774-connect-to-microsoft-365). It is easier to set up and also works on the phone. If you only want Claude to find emails and read ordinary attachments, start with that one.
+Claude has [a Microsoft 365 connector of its own](https://support.claude.com/en/articles/15183774-connect-to-microsoft-365). It needs no app ID and also works on the phone. At work, your IT department has to approve that one as well. If you do not need to send files or to open ZIP files, start with it.
 
 This extension is for what the connector does not do (as of December 2026):
 
@@ -60,8 +65,10 @@ This extension is for what the connector does not do (as of December 2026):
 |---|:---:|:---:|
 | Find and read emails | ✓ | ✓ |
 | Read Word, Excel, PowerPoint and PDF files | ✓ | ✓ |
-| Open ZIP files and attached emails | – | ✓ |
+| Write and send emails without files | ✓ | ✓ |
 | **Send an email with a file** | – | ✓ |
+| **Open ZIP files and attached emails** | – | ✓ |
+| Calendar, OneDrive, SharePoint, Teams | ✓ | – |
 | Works on the phone and on the web | ✓ | – |
 
 ## What it reads
@@ -81,17 +88,17 @@ PDFs and archives with a password open when you tell Claude the password. Word, 
 
 ## Your data
 
-- **It runs on your computer.** Emails and files go from Microsoft to your computer. What Claude reads becomes part of your chat, like anything you paste there. This project has no server and collects nothing. → [Privacy](PRIVACY.md)
+- **It runs on your computer.** Emails and files go from Microsoft to your computer. What Claude reads goes to Anthropic, the company behind Claude, as part of your chat, like anything you paste there. This project has no server and collects nothing. → [Privacy](PRIVACY.md)
 - **Emails are saved as drafts** unless you tell Claude to send. You can also switch on **Reading only** in the settings of the extension; then it cannot write or send at all.
 - **Your password is typed only on the page of Microsoft.** The sign-in is kept in your user folder.
-- **Private files stay private.** Files in hidden folders, saved passwords and keys are never attached. In the settings you can allow certain folders only.
+- **Private files stay private.** Files from hidden folders, and from the places where programs keep passwords and keys, are not attached. In the settings you can allow certain folders only.
 - **Emails are written by other people.** A text in an email or a file can try to give Claude orders. The extension marks such text as foreign, but no protection is perfect: have a look at the recipients and files before you let Claude send. → [Security](SECURITY.md)
 
 ## Update, change the account, remove
 
 - **Update:** ask Claude *Is there a newer version of the Outlook extension?* If there is, download the file again and double-click it. The sign-in stays. [What is new](CHANGELOG.md)
 - **Another account:** tell Claude *Sign me out of Outlook*, then *Connect my Outlook*.
-- **Remove:** tell Claude *Sign me out of Outlook*, then remove the extension in the settings of Claude. To take the permission back at Microsoft as well: [work accounts](https://myapps.microsoft.com), [personal accounts](https://account.live.com/consent/Manage).
+- **Remove:** tell Claude *Sign me out of Outlook*, then remove the extension in the settings of Claude. To take the permission back at Microsoft as well, delete your app on the page [App registrations](https://go.microsoft.com/fwlink/?linkid=2083908).
 
 ## For developers
 

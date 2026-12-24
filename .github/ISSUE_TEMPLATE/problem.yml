@@ -43,11 +43,4 @@ body:
     id: check
     attributes:
       label: What does Claude answer to "Check the Outlook extension"?
-      description: Copy it here, but remove your address.
-  - type: textarea
-    id: log
-    attributes:
-      label: The last lines of log.txt
-      description: |
-        On a Mac in ~/.m365-attachment-reader-mcp-local, on Windows in %LOCALAPPDATA%\m365-attachment-reader-mcp-local. It contains no addresses and nothing from your emails.
-      render: text
+      description: Copy it here, but remove your address. It also lists the last steps that went wrong; nothing else in it is private.

@@ -1,6 +1,6 @@
 # Get your app ID
 
-Microsoft lets a program into a mailbox only when the program has an **app ID**. You make one for yourself. It takes about five minutes, and you need to do it only once.
+Microsoft lets a program into a mailbox only when the program has an **app ID**. You make one for yourself, and you need to do it only once.
 
 The ID is not a password. Nobody can read your mail with it: that also takes your own sign-in.
 
@@ -10,16 +10,21 @@ The ID is not a password. Nobody can read your mail with it: that also takes you
 
 | Your account | What to expect |
 |---|---|
-| **Work or school** | Some companies let you do this yourself. Many want their IT department to approve it first: then Microsoft says that you have no access, or that you "Need admin approval". [What to send them](company-accounts.md). |
-| **Personal** (outlook.com, hotmail.com, live.com) | Microsoft first wants you to have an Azure account, because app IDs are kept there. The [free one](https://azure.microsoft.com/free) is enough. Microsoft asks for a phone number and a payment card there to check who you are. The app ID itself costs nothing. |
+| **Work or school** | Usually the IT department has to approve this. [Send them this text](company-accounts.md) first: they can send you the ID, and you do not need the steps below. |
+| **Your own company** | Did you set up Microsoft 365 for your company yourself? Then you are the administrator that Microsoft talks about, and you can approve it yourself. Do the steps with the account you used for the setup. |
+| **Personal** (outlook.com, hotmail.com, live.com) | Microsoft first wants you to have an Azure account, because app IDs are kept there. Open [this page](https://azure.microsoft.com/free), press **Try Azure for free**, and use the same email address. Microsoft asks for your phone number and a credit or debit card to check who you are; prepaid cards are not accepted. The app ID itself costs nothing. |
 
-Is this too much effort for you? [The connector that is part of Claude](https://support.claude.com/en/articles/15183774-connect-to-microsoft-365) needs no app ID. It finds and reads emails, but it cannot send files.
+Is this too much effort for you? [The connector that is part of Claude](https://support.claude.com/en/articles/15183774-connect-to-microsoft-365) needs no app ID. It finds, reads and writes emails, but it cannot send files. At work, your IT department has to approve that one, too.
 
 ## The steps
+
+They take about five minutes.
 
 ### 1. Open the page "App registrations"
 
 **[Open it here](https://go.microsoft.com/fwlink/?linkid=2083908)** and sign in with your Microsoft account. Then press **New registration** at the top.
+
+<sub>You see an error instead, for example `AADSTS16000` or `AADSTS50020`? With a personal account, Microsoft has no place yet to keep your app ID: open the Azure account first, see above.</sub>
 
 <sub>Or go there yourself: [entra.microsoft.com](https://entra.microsoft.com) → *Entra ID* → *App registrations*.</sub>
 
@@ -39,7 +44,7 @@ Press **Register**.
 
 You are now on the page **Overview** of your app. Copy the **Application (client) ID**. It looks like this: `1a2b3c4d-1234-1234-1234-1a2b3c4d5e6f`
 
-<sub>There are other IDs on that page. You need the one called *Application (client) ID*.</sub>
+<sub>There are other IDs on that page, for example the *Object ID*. You need the one called *Application (client) ID*.</sub>
 
 ### 4. Give it to Claude
 
@@ -48,6 +53,8 @@ Write to Claude:
 > My app ID is 1a2b3c4d-1234-1234-1234-1a2b3c4d5e6f. Connect my Outlook.
 
 The page of Microsoft opens in your browser. Choose your account, look at what the app may do, and accept. You can close the page when it says **You are signed in**.
+
+<sub>You see the box **Consent on behalf of your organization**? Microsoft shows it only to administrators. Leave it empty if only you use the extension.</sub>
 
 Claude remembers the ID. You can also paste it into the settings of the extension, into the field **App ID from Microsoft**.
 

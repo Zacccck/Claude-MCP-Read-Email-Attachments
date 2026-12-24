@@ -5,7 +5,7 @@
   "display_name": "M365 Outlook Attachments (Read & Send)",
   "version": "0.3.0",
   "description": "Lets Claude read what is inside Outlook email attachments and send emails with files from your computer.",
-  "long_description": "Ask Claude things like \"What does the contract in the last email from Anna say?\" or \"Send the report on my desktop to Bob\".\n\n**Reads** PDF (also scans), Word, Excel, PowerPoint, pictures, attached emails, and archives such as ZIP, RAR and 7z. **Writes** emails with files from your computer, as a draft or sent at once when you say so.\n\nIt runs on your own computer. Your emails go from Microsoft to your computer and into your chat with Claude, and nowhere else.\n\n**First use:** install it, leave the settings empty, and tell Claude: *Connect my Outlook*. Claude leads you through the setup.",
+  "long_description": "Ask Claude things like \"What does the contract in the last email from Anna say?\" or \"Send the report on my desktop to Bob\".\n\n**Reads** PDF (also scans), Word, Excel, PowerPoint, pictures, attached emails, and archives such as ZIP, RAR and 7z. **Writes** emails with files from your computer, as a draft or sent at once when you say so.\n\nIt runs on your own computer. Your emails go from Microsoft to your computer. What Claude reads becomes part of your chat and goes to Anthropic, the company behind Claude. The maker of this extension gets nothing.\n\n**First use:** install it, leave the settings as they are, and tell Claude: *Connect my Outlook*. Claude leads you through the setup. At work, your IT department usually has to approve it first; with a personal account, Microsoft wants a free Azure account.",
   "author": {
     "name": "Zacccck",
     "url": "https://github.com/Zacccck"
@@ -44,7 +44,7 @@
     "m365_tenant_id": {
       "type": "string",
       "title": "Tenant",
-      "description": "Leave it as \"common\". Only if the app ID belongs to one company, put its \"Directory (tenant) ID\" here.",
+      "description": "Microsoft's word for the area of one company. Leave it as \"common\". Only if your IT department gave you a \"Directory (tenant) ID\", put it here, or tell it to Claude.",
       "required": false,
       "default": "common"
     },
@@ -58,7 +58,7 @@
     "m365_auto_open_browser": {
       "type": "boolean",
       "title": "Open the sign-in page by itself",
-      "description": "When you sign in, the page of Microsoft opens in your browser. Switched off, Claude gives you a link and a code.",
+      "description": "When you sign in, the page of Microsoft opens in your browser. Switched off, Claude gives you a link instead.",
       "required": false,
       "default": true
     },
@@ -71,7 +71,7 @@
     "m365_send_max_bytes": {
       "type": "string",
       "title": "Largest size of the files in one email, in bytes",
-      "description": "Empty: 26214400, which is 25 MB. Many mailboxes refuse larger emails.",
+      "description": "Leave this empty: the limit is then 25 MB, and many mailboxes refuse larger emails. As a number, 10485760 is 10 MB.",
       "required": false
     }
   },
