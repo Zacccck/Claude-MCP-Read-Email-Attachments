@@ -1,0 +1,44 @@
+name: Release
+
+# A tag such as v1.2.3 builds the file for Claude Desktop from the public source and adds
+# it to the draft of the release, which was made before. docs/maintaining.md has the steps.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+jobs:
+  file:
+    name: Build the file and add it to the draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # adds the file to the draft
+      id-token: write # signs where the file comes from
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: The tag fits the version
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm run check
+      - name: Build, and compare with the fingerprint in server.json
+        run: npm run build -- --verify
+      - name: Try the packed program
+        run: |
+          unzip -q build/outlook-attachments.mcpb -d "$RUNNER_TEMP/Claude Extensions"
+          OUTLOOK_ATTACHMENTS_PROGRAM="$RUNNER_TEMP/Claude Extensions/server.mjs" node --test --test-force-exit test/program/start.test.js test/read/formats.test.js
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: build/outlook-attachments.mcpb
+      - name: Add it to the draft
+        run: gh release upload "$GITHUB_REF_NAME" build/outlook-attachments.mcpb build/outlook-attachments.mcpb.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
