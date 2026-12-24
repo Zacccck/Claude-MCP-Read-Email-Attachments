@@ -13,7 +13,7 @@
     {
       "registryType": "mcpb",
       "identifier": "https://github.com/Zacccck/Claude-MCP-Read-Email-Attachments/releases/download/v0.3.0/outlook-attachments.mcpb",
-      "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "fileSha256": "f9161009e58cb3b4fafc6746cb8780ca3d0502ef05b8489c33e5e973804da990",
       "transport": {
         "type": "stdio"
       }
