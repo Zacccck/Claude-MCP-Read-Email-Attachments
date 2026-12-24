@@ -22,7 +22,7 @@
 
 ### New
 
-- `search_messages` searches the whole mailbox: by words, sender, subject, file name, dates, unread, flagged.
+- `search_messages` searches the whole mailbox: by words, sender, subject, file name, folder, dates, unread, flagged.
 - `sign_out` removes the sign-in from the computer.
 - Emails can carry files of up to 25 MB together instead of 3 MB, and can answer another email, with the original below.
 - Reads `.eml`, `.rtf`, `.odt`, `.ods`, `.odp`, `.heic`, `.tar`, `.gz` and other archives; charts, comments, footnotes and speaker notes; files with a password (PDF and archives); certain pages of a PDF.
@@ -33,7 +33,7 @@
 ### Safer
 
 - 24 known weaknesses in the building blocks are gone (2 critical, 17 high). There are none left at the time of this release.
-- Files from hidden folders, and from the places where programs keep passwords and keys, are no longer attached to an email.
+- Files from hidden folders, and from the places where programs keep their own data, such as passwords and keys, are no longer attached to an email.
 - The log no longer contains addresses, codes or links, and it stays small. The old log is deleted.
 - Attachments that were opened are deleted after a day. Before, they stayed in the temporary folder.
 - Files are read in a separate thread with limits, so that a broken or malicious file cannot stop the extension.

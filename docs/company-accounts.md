@@ -67,7 +67,7 @@ Add them under *API permissions* and press **Grant admin consent**. The sign-in 
 
 - **Who may use it:** *Enterprise applications* → the app → *Properties* → *Assignment required* = *Yes*, then add people under *Users and groups*.
 - **Reading only:** leave out `Mail.ReadWrite` and `Mail.Send`, and have users switch on **Reading only** in the settings of the extension. Then nothing can be written or sent, whatever is asked for in a chat.
-- **Which files can leave:** the setting **Folders for files you send** limits attachments to certain folders. Hidden folders, and the places where programs keep passwords and keys, are refused in any case.
+- **Which files can leave:** the setting **Folders for files you send** limits attachments to certain folders. Hidden folders, and the places where programs keep their own data, such as passwords and keys, stay closed, unless the setting names such a place itself.
 - **Conditional Access** works as for any other app. A policy that blocks device code flow does no harm: the browser is the normal way to sign in.
 - **Shared mailboxes** cannot be opened with these permissions. If your users need them, add `Mail.Read.Shared` (and `Mail.ReadWrite.Shared`, `Mail.Send.Shared` for drafts and sending) and grant consent. The user also needs the right to the mailbox itself.
 - **In Claude:** owners of a Team or Enterprise plan decide which extensions members can install, can [upload this one for their team](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop), and can keep [a list of allowed extensions](https://support.claude.com/en/articles/12592343-enabling-and-using-the-desktop-extension-allowlist).

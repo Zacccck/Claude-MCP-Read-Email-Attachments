@@ -65,7 +65,7 @@
     "m365_send_allowed_dirs": {
       "type": "string",
       "title": "Folders for files you send",
-      "description": "Claude may attach files from these folders only, for example ~/Documents/Outgoing. Put : between several folders on a Mac, ; on Windows. Empty: all folders except hidden ones.",
+      "description": "Claude may attach files from these folders only, for example ~/Documents/Outgoing. Put : between several folders on a Mac, ; on Windows. Empty: all folders, except hidden ones and those where programs keep their own data.",
       "required": false
     },
     "m365_send_max_bytes": {

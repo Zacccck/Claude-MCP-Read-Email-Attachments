@@ -24,6 +24,7 @@ Claude has a Microsoft 365 connector of its own, which is easier. This project i
 |---|---|
 | `server.mjs` | Only starts `src/main.js`. Its name and place are fixed, see below. |
 | `src/main.js`, `src/server.js` | Puts the parts together; wraps every tool with error messages and one log line |
+| `src/calls.js` | What is running, so that nothing half-finished stays behind when Claude is closed |
 | `src/config.js` | All settings, with their defaults |
 | `src/tools/` | What Claude sees: names, descriptions, inputs, and the wording of the answers |
 | `src/auth/` | Sign-in: `session.js` (the logic), `store.js` (files), `browser.js`, `network.js`, `messages.js` (all texts and the AADSTS numbers) |
@@ -32,7 +33,7 @@ Claude has a Microsoft 365 connector of its own, which is easier. This project i
 | `src/read/` | Runs the readers in a separate thread with limits |
 | `src/parse/` | The readers, one file for each format in `formats/`; limits in `limits.js` |
 | `manifest.json` | The form and the texts that Claude Desktop shows |
-| `scripts/build.js` | Makes `build/outlook-attachments.mcpb` |
+| `scripts/build.js`, `scripts/unpack.js` | Makes `build/outlook-attachments.mcpb`; unpacks it the same way on every system |
 | `scripts/check.js` | Finds versions, tool lists, settings and links that no longer fit together |
 | `test/support/` | A fake Microsoft and invented files; no test touches the internet |
 
@@ -42,7 +43,9 @@ Claude has a Microsoft 365 connector of its own, which is easier. This project i
 - **No native modules.** PDF, pictures, text recognition and archives run as WebAssembly. So one file works on every system, and nothing has to be compiled or approved by the system.
 - **The readers run in a worker thread**, not in a process of their own: Claude Desktop runs extensions inside its own Node.js and forbids them to start another one.
 - **Answers contain `content` only, never `structuredContent`.** Some Claude apps hand over only the latter when both are there. That way no text of any email reached Claude Code up to version 0.2.0.
-- **Browser first, code second.** Companies often block codes, and the browser needs no typing. The code stays for containers, servers and app registrations without `http://localhost`.
+- **Browser first, code second.** Companies often block codes, new app registrations do not allow them, and the browser needs no typing. Somebody who does not want pages to open by themselves gets a link. The code stays for containers, servers and app registrations without `http://localhost`.
+- **Both IDs can come from the chat.** People do not find the settings, and an IT department sends the IDs by email. They are kept in `sign-in.json`; what stands in the settings comes first, and a tenant is only used with the app ID it came with.
+- **Whatever is not clear stops an email.** An address that cannot be read, a file from a closed place, a missing file: nothing goes out, and the message says why. Nobody may be left out silently, so an answer to everybody keeps everybody.
 - **Error messages are our own.** Texts of Microsoft or of a library never reach the chat or the log, because they can contain addresses and links.
 - **Exact versions of all packages**, so that the same source always gives the same file.
 - **`scripts/build.js` writes the ZIP itself.** The official packing tool adds the time and brought packages with known holes.
@@ -109,14 +112,15 @@ Once a month, about half an hour:
 
 ## Traps
 
-- Commits are made under the account of the owner only, without co-author lines. Bots do not commit here. That is why Dependabot reports problems but opens no pull requests for new versions, and why no workflow pushes anything.
+- Commits are made under the account of the owner only, without co-author lines. Look at the list of contributors on the page of the repository: the one that the GitHub API gives leaves co-authors out. Bots do not commit here. That is why Dependabot reports problems but opens no pull requests for new versions, and why no workflow pushes anything.
 - A name with an `@` in release notes puts that person on the list of contributors of the release.
 - The SDK for MCP speaks several versions of the protocol. Claude Desktop, Claude Code and others use different ones, so `test/program/start.test.js` tries all.
 - Nothing may be written to standard output except the protocol.
 - A sign-in page that was never finished keeps Node.js alive. The tests need `--test-force-exit`, and `src/main.js` ends the program when Claude closes the connection.
 - In Claude Desktop, one uncaught error ends the extension, whatever handler is there.
 - Microsoft renames things on its pages often. The names in `src/auth/messages.js`, `docs/get-your-id.md`, `docs/company-accounts.md` and `docs/troubleshooting.md` belong together.
-- `$search` in Microsoft Graph cannot be combined with `$filter` or `$orderby`. What it cannot do is filtered in `src/mail/mailbox.js`.
+- `$search` in Microsoft Graph cannot be combined with `$filter` or `$orderby`, and never finds more than 1,000 emails. Dates go into the search itself (`received>=2026-01-31`); Microsoft describes this for its search language, but not on the page for emails. So when nothing is found that way, the search runs again without them, and `src/mail/mailbox.js` compares the dates.
+- Microsoft's library adds the saved sign-in to what it has in memory. `src/auth/store.js` empties the memory first; otherwise a sign-out in one Claude app would be undone by another.
 
 ## Known gaps
 
@@ -125,4 +129,6 @@ Once a month, about half an hour:
 - Word, Excel and PowerPoint files with a password cannot be opened.
 - Company networks that need a proxy are not supported.
 - The saved sign-in is not encrypted.
+- The place of the original file (`hostTempPath`) contains the name that the sender gave the file. People and scripts need that name, so it stands outside the mark for foreign text, shortened and on one line.
+- It is not known whether the app ID of a personal account keeps working when the free time of its Azure account is over. Nobody has reported a problem so far.
 - Files that are only links to OneDrive or SharePoint cannot be opened; that needs one more permission.

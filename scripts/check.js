@@ -36,7 +36,7 @@ for (const name of names) check(read('README.md').includes(`\`${name}\``), `READ
 
 // ---- the settings ----
 
-const inCode = new Set([...read('src/config.js').matchAll(/get\('(M365_[A-Z_]+)'\)/g)].map((match) => match[1]));
+const inCode = new Set([...read('src/config.js').matchAll(/\b(?:get|flag)\('(M365_[A-Z_]+)'/g)].map((match) => match[1]));
 const inManifest = Object.keys(manifest.server.mcp_config.env);
 for (const [name, value] of Object.entries(manifest.server.mcp_config.env)) {
   check(inCode.has(name), `manifest.json passes ${name}, which the program does not know`);

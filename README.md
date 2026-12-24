@@ -91,7 +91,7 @@ PDFs and archives with a password open when you tell Claude the password. Word, 
 - **It runs on your computer.** Emails and files go from Microsoft to your computer. What Claude reads goes to Anthropic, the company behind Claude, as part of your chat, like anything you paste there. This project has no server and collects nothing. → [Privacy](PRIVACY.md)
 - **Emails are saved as drafts** unless you tell Claude to send. You can also switch on **Reading only** in the settings of the extension; then it cannot write or send at all.
 - **Your password is typed only on the page of Microsoft.** The sign-in is kept in your user folder.
-- **Private files stay private.** Files from hidden folders, and from the places where programs keep passwords and keys, are not attached. In the settings you can allow certain folders only.
+- **Private files stay private.** Files from hidden folders, and from the places where programs keep their own data, such as passwords and keys, are not attached. In the settings you can allow certain folders only.
 - **Emails are written by other people.** A text in an email or a file can try to give Claude orders. The extension marks such text as foreign, but no protection is perfect: have a look at the recipients and files before you let Claude send. → [Security](SECURITY.md)
 
 ## Update, change the account, remove

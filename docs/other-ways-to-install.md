@@ -96,10 +96,10 @@ In Claude Desktop you find the most important ones as fields in the settings of 
 |---|---|---|
 | `M365_CLIENT_ID` | The app ID: *Application (client) ID* | Claude asks for it in the chat |
 | `M365_TENANT_ID` | *Directory (tenant) ID* or domain of your company, if the app belongs to one company. Or `organizations` for work accounts only, `consumers` for personal accounts only | `common`, which means all accounts, or what you told Claude in the chat |
-| `M365_READ_ONLY` | `true`: no writing and sending, and no permission for it | `false` |
+| `M365_READ_ONLY` | `true`: no writing and sending, and no permission for it. Any word that is not clearly *no* counts as `true` | `false` |
 | `M365_SIGN_IN` | `browser` or `code` | The browser if there is one, otherwise a code |
 | `M365_AUTO_OPEN_BROWSER` | `false`: do not open the sign-in page by itself | `true` |
-| `M365_SEND_ALLOWED_DIRS` | Files may be attached from these folders only. Several folders are separated by `:`, on Windows by `;` | All folders except hidden ones |
+| `M365_SEND_ALLOWED_DIRS` | Files may be attached from these folders only. Several folders are separated by `:`, on Windows by `;` | All folders, except hidden ones and those where programs keep their own data |
 | `M365_SEND_MAX_BYTES` | Largest size of all files in one email, in bytes, up to 157286400 (150 MB) | 26214400 (25 MB) |
 | `M365_MCP_DATA_DIR` | Folder for the sign-in and the log | `~/.m365-attachment-reader-mcp-local`, on Windows `%LOCALAPPDATA%\m365-attachment-reader-mcp-local` |
 

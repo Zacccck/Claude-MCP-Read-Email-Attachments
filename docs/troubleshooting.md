@@ -62,6 +62,7 @@ Microsoft shows them on its page when something does not fit. "The app" is the a
 | What you see | What to do |
 |---|---|
 | Claude does not find an email | Without more details, it looks only at new emails with attachments in the inbox. Write *Search my whole mailbox for …*, and name the sender or a word from the email. |
+| "There are 2 folders with the name…" | Name the folder around it as well, for example *Clients/2026*. |
 | "This account has no mailbox…" | The account has no mailbox at Microsoft 365 or Outlook.com, or the mailbox is on a server of the company itself. This extension cannot reach such a mailbox. |
 | A file is "only a link to a file in OneDrive or SharePoint" | The sender shared a link instead of attaching the file. Open the link in your browser. |
 | A Word, Excel or PowerPoint file has a password | It cannot be opened here. Open it in Office and save a copy without the password. |
@@ -72,7 +73,7 @@ Microsoft shows them on its page when something does not fit. "The app" is the a
 
 | What you see | What to do |
 |---|---|
-| "This file is in a hidden place" | Programs keep passwords and keys in such places, so files from there are not attached. Copy the file to a normal folder, for example the desktop. |
+| "This file is in a hidden place, or in one where programs keep their own data" | Passwords and keys are in such places, so files from there are not attached. Copy the file to a normal folder, for example the desktop. |
 | "This file is on a server in the network" (Windows) | Copy the file to your computer first. Or put the folder on the server into **Folders for files you send**, in the settings of the extension. |
 | "The settings of this extension allow files from these folders only" | Move the file into one of these folders, or change **Folders for files you send** in the settings of the extension. |
 | "This file could not be read" on a Mac | Allow Claude to use the folder: **System Settings → Privacy & Security → Files and Folders → Claude**. |

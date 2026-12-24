@@ -13,7 +13,7 @@ Only the [newest version](https://github.com/Zacccck/Claude-MCP-Read-Email-Attac
 - **It asks only for your own mailbox**, with delegated permissions of your own app registration. Your password is typed only on the page of Microsoft.
 - **Drafts are the normal case.** An email goes out only when `send_now` is set, and the tool is marked as one that changes things, so that Claude can ask you first.
 - **Reading only** takes the sending tool away and does not even ask Microsoft for the permission to write.
-- **Files that stay private:** files from hidden folders, and from the places where programs and browsers keep passwords, keys and sign-ins, are not attached, also not through links to them. This stays so inside the folders you choose in the settings, unless you choose such a place itself.
+- **Files that stay private:** files from hidden folders, and from the places where programs keep their own data, such as passwords, keys and messages (`Library` on a Mac, `AppData` on Windows), are not attached, also not through links to them. Your cloud drives and the files that Claude has made for you stay open. The same is true inside the folders you choose in the settings, unless you choose such a place itself.
 - **Files of strangers are opened in a separate thread** with limits for time, memory, size, depth and number of files. The readers are JavaScript and WebAssembly; no program on your computer is started for them, and macros are never run.
 - **Text from emails and files is marked as foreign** for Claude, with a mark that the sender cannot guess. Hidden text in HTML emails is left out.
 - **The log** holds no addresses, subjects, file names or texts.
